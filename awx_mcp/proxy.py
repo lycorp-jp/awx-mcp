@@ -51,7 +51,7 @@ from mcp.types import (
 from .settings import Settings, configure_settings, get_settings
 from .tls_config import resolve_ssl_verify
 from .usage import record_proxy_tool_call
-from .utils import mask_secrets, package_version
+from .utils import CLIENT_VERSION_HEADER, mask_secrets, package_version
 
 logger = logging.getLogger("awx-mcp.proxy")
 
@@ -237,7 +237,10 @@ def _create_proxy(
 
 
 async def _run_proxy_async(url: str, token: str, ssl_verify: bool | str) -> None:
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = {
+        "Authorization": f"Bearer {token}",
+        CLIENT_VERSION_HEADER: package_version(),
+    }
     # A user may restrict their own session to read-only; the central server
     # enforces it per request. This can only tighten access.
     if get_settings().read_only:

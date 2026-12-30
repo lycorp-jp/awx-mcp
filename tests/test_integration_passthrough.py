@@ -31,6 +31,8 @@ from mcp.client.sse import sse_client
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
+from awx_mcp.utils import CLIENT_VERSION_HEADER, package_version
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOST = "127.0.0.1"
 
@@ -65,9 +67,12 @@ def fake_awx():
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
             captured.auth_headers.append((self.path, self.headers.get("Authorization")))
-            body = json.dumps(
-                {"version": "9.9.9", "ping": "pong", "active_node": "node0"}
-            ).encode()
+            if self.path == "/api/v2/me/":
+                body = json.dumps({"username": "test-user"}).encode()
+            else:
+                body = json.dumps(
+                    {"version": "9.9.9", "ping": "pong", "active_node": "node0"}
+                ).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -87,13 +92,15 @@ def fake_awx():
         server.shutdown()
 
 
-def _serve(transport_args: list[str], awx_url: str) -> subprocess.Popen:
+def _serve(transport_args: list[str], awx_url: str, usage_log=None) -> subprocess.Popen:
     port = _free_port()
     env = os.environ.copy()
     env["ANSIBLE_BASE_URL"] = awx_url
     env["ANSIBLE_SSL_VERIFY"] = "false"
     env.pop("ANSIBLE_TOKEN", None)  # passthrough server needs no credentials
     env.pop("AWX_MCP_USAGE_LOG_FILE", None)
+    if usage_log is not None:
+        env["AWX_MCP_USAGE_LOG_FILE"] = str(usage_log)
     proc = subprocess.Popen(
         [
             "uv",
@@ -125,8 +132,12 @@ def _stop(proc: subprocess.Popen) -> None:
 # --- drivers ----------------------------------------------------------------
 
 
-async def _drive_streamable(url: str, token: str | None):
+async def _drive_streamable(
+    url: str, token: str | None, client_version: str | None = None
+):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
+    if client_version is not None:
+        headers[CLIENT_VERSION_HEADER] = client_version
     async with httpx2.AsyncClient(headers=headers) as hc:
         async with streamable_http_client(url, http_client=hc) as (r, w):
             async with ClientSession(r, w) as s:
@@ -188,16 +199,47 @@ def test_sse_forwards_caller_token(fake_awx):
     assert pings and all(a == "Bearer CALLER-TOKEN-SSE" for a in pings)
 
 
-def test_proxy_relay_chain_forwards_token(fake_awx):
+def _tool_entries(path):
+    entries = map(json.loads, path.read_text().splitlines())
+    return [entry for entry in entries if entry["type"] == "tool"]
+
+
+def test_client_version_is_request_scoped(fake_awx, tmp_path):
+    awx_url, _ = fake_awx
+    usage_log = tmp_path / "server-usage.jsonl"
+    central, port = _serve([], awx_url, usage_log=usage_log)
+    try:
+        url = f"http://{HOST}:{port}/mcp"
+        for version in ("2.0.0rc1.dev3+ci.12", None, "token=sample-secret", "9" * 65):
+            result = anyio.run(_drive_streamable, url, "SAME-USER-TOKEN", version)
+            assert not result.is_error, result.content
+    finally:
+        _stop(central)
+
+    entries = _tool_entries(usage_log)
+    assert [entry.get("client_version") for entry in entries] == [
+        "2.0.0rc1.dev3+ci.12",
+        None,
+        None,
+        None,
+    ]
+    assert {entry["server_version"] for entry in entries} == {package_version()}
+    assert {entry["user"] for entry in entries} == {"test-user"}
+    assert "sample-secret" not in usage_log.read_text()
+
+
+def test_proxy_relay_chain_forwards_token_and_version(fake_awx, tmp_path):
     """Full chain: stdio proxy -> streamable-http central -> fake AWX."""
     awx_url, captured = fake_awx
     captured.auth_headers.clear()
-    central, port = _serve([], awx_url)
+    usage_log = tmp_path / "server-usage.jsonl"
+    central, port = _serve([], awx_url, usage_log=usage_log)
     try:
         central_url = f"http://{HOST}:{port}/mcp"
         env = os.environ.copy()
         env["ANSIBLE_TOKEN"] = "PROXY-USER-TOKEN"
         env["AWX_MCP_REMOTE_URL"] = central_url
+        env["AWX_MCP_USAGE_USER"] = "local-label"
         env.pop("ANSIBLE_BASE_URL", None)  # proxy needs no BASE_URL
         params = StdioServerParameters(
             command="uv",
@@ -221,3 +263,6 @@ def test_proxy_relay_chain_forwards_token(fake_awx):
     assert not result.is_error, result.content
     pings = [a for (p, a) in captured.auth_headers if p.startswith("/api/v2/ping")]
     assert pings and all(a == "Bearer PROXY-USER-TOKEN" for a in pings)
+    (entry,) = _tool_entries(usage_log)
+    assert entry["client_version"] == package_version()
+    assert entry["user"] == "test-user"

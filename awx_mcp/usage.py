@@ -36,9 +36,16 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .settings import get_settings
-from .utils import mask_secrets, package_version, wrap_tool_call
+from .utils import CLIENT_VERSION_HEADER, mask_secrets, package_version, wrap_tool_call
 
 logger = logging.getLogger("ansible-mcp.usage")
+
+# Only store bounded, normalized Python distribution versions from the request.
+_CLIENT_VERSION_PATTERN = re.compile(
+    r"(?:[0-9]+!)?[0-9]+(?:\.[0-9]+)*(?:(?:a|b|rc)[0-9]+)?"
+    r"(?:\.post[0-9]+)?(?:\.dev[0-9]+)?(?:\+[a-z0-9]+(?:\.[a-z0-9]+)*)?"
+)
+_MAX_CLIENT_VERSION_LENGTH = 64
 
 
 def __getattr__(name: str) -> Any:
@@ -440,6 +447,8 @@ def _record(
         sink = _get_usage_logger()
         if sink is None:
             return
+        from .server import get_request_header
+
         latency_ms = int((time.monotonic() - start_monotonic) * 1000)
         error = _error_info(exc) if (not success and exc is not None) else None
         payload = build_payload(
@@ -449,6 +458,13 @@ def _record(
             error=error,
             params=_safe_params(params),
         )
+        client_version = get_request_header(CLIENT_VERSION_HEADER)
+        if (
+            client_version
+            and len(client_version) <= _MAX_CLIENT_VERSION_LENGTH
+            and _CLIENT_VERSION_PATTERN.fullmatch(client_version)
+        ):
+            payload["client_version"] = client_version
         sink.info(json.dumps(payload, ensure_ascii=False))
     except Exception as exc:  # noqa: BLE001 — instrumentation never affects tools
         logger.debug("usage recording failed: %s", type(exc).__name__)

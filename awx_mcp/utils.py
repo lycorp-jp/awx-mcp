@@ -10,6 +10,8 @@ from typing import Annotated, Any
 
 from pydantic import BeforeValidator
 
+CLIENT_VERSION_HEADER = "X-AWX-MCP-Client-Version"
+
 
 def truthy(value: str | None) -> bool:
     """Parse a boolean env/header value: ``true``/``1``/``yes`` (any case)."""
