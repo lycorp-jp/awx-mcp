@@ -6,7 +6,7 @@ Ansible MCP Server - Schedule Management Tools
 
 from ..client import get_ansible_client, handle_pagination
 from ..server import read_tool, write_tool
-from ..utils import parse_json_str, to_json
+from ..utils import OptionalJsonText, parse_json_str, to_json
 
 
 @read_tool
@@ -101,7 +101,7 @@ def update_schedule(
     name: str | None = None,
     rrule: str | None = None,
     description: str | None = None,
-    extra_data: str | None = None,
+    extra_data: OptionalJsonText = None,
 ) -> str:
     """Update an AWX schedule.
 

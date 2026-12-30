@@ -10,7 +10,7 @@ from typing import Any
 
 from ..client import get_ansible_client, handle_pagination
 from ..server import read_tool, write_tool
-from ..utils import to_json, validate_json_str
+from ..utils import OptionalJsonText, to_json, validate_json_str
 
 # =============================================================================
 # Activity Stream
@@ -197,7 +197,7 @@ def get_system_job_template(template_id: int) -> str:
 
 
 @write_tool(destructive=True)
-def launch_system_job(template_id: int, extra_vars: str | None = None) -> str:
+def launch_system_job(template_id: int, extra_vars: OptionalJsonText = None) -> str:
     """Launch an AWX maintenance system job from a system job template.
 
     Starts asynchronous controller maintenance work and returns a system job
