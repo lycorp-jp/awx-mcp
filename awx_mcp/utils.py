@@ -6,7 +6,11 @@ import json
 import re
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import BeforeValidator
+
+CLIENT_VERSION_HEADER = "X-AWX-MCP-Client-Version"
 
 
 def truthy(value: str | None) -> bool:
@@ -53,6 +57,16 @@ def to_json(obj: object) -> str:
     template names) readable instead of ``\\uXXXX`` escapes.
     """
     return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+
+
+def _restore_json_text(value: object) -> object:
+    # The MCP SDK pre-parses JSON strings when the annotation is not exactly
+    # str (including str | None). Restore objects before Pydantic checks the
+    # string contract. Leave null, plain text and invalid types to validation.
+    return to_json(value) if isinstance(value, dict) else value
+
+
+OptionalJsonText = Annotated[str | None, BeforeValidator(_restore_json_text)]
 
 
 def validate_json_str(value: str, param_name: str) -> None:

@@ -9,6 +9,8 @@ independently of the tested AWX version (see [Versioning](#versioning)).
 ## [Unreleased]
 
 ### Added
+- The `--remote` proxy sends its installed `awx-mcp` version with each request.
+  Central tool usage logs record it as `client_version` alongside the existing `server_version`.
 - A Star History chart in the main README with light and dark theme support.
 - Five read-only MCP resource templates and three operational runbook prompts,
   filtered by enabled toolsets. Local and central startup register them explicitly,
@@ -210,6 +212,7 @@ independently of the tested AWX version (see [Versioning](#versioning)).
   counts. Tool count: 146 → 145.
 
 ### Fixed
+- Restore JSON object strings decoded by the MCP SDK before validation in job launches, template updates, inventory edits and schedule updates. Existing clients can keep sending JSON strings.
 - Isolated startup and integration subprocesses now contribute coverage data.
   Previously their execution was absent from the aggregate report. Added HTTP
   contract, configuration, cache race and logging failure regressions for

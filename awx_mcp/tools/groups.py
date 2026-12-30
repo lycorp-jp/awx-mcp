@@ -6,7 +6,7 @@ Ansible MCP Server - Group Management Tools
 
 from ..client import get_ansible_client
 from ..server import read_tool, write_tool
-from ..utils import to_json, validate_json_str
+from ..utils import OptionalJsonText, to_json, validate_json_str
 from ._helpers import delete_resource, drop_none, get_resource, list_resource
 
 
@@ -98,7 +98,7 @@ def create_group(
 def update_group(
     group_id: int,
     name: str | None = None,
-    variables: str | None = None,
+    variables: OptionalJsonText = None,
     description: str | None = None,
 ) -> str:
     """Update AWX group metadata and variables.

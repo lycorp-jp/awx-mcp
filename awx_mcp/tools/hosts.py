@@ -6,7 +6,7 @@ Ansible MCP Server - Host Management Tools
 
 from ..client import get_ansible_client
 from ..server import read_tool, write_tool
-from ..utils import to_json, validate_json_str
+from ..utils import OptionalJsonText, to_json, validate_json_str
 from ._helpers import delete_resource, drop_none, get_resource, list_resource
 
 
@@ -102,7 +102,7 @@ def create_host(
 def update_host(
     host_id: int,
     name: str | None = None,
-    variables: str | None = None,
+    variables: OptionalJsonText = None,
     description: str | None = None,
     enabled: bool | None = None,
 ) -> str:

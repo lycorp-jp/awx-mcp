@@ -10,7 +10,7 @@ from typing import Any
 
 from ..client import get_ansible_client, handle_pagination
 from ..server import read_tool, write_tool
-from ..utils import to_json, validate_json_str
+from ..utils import OptionalJsonText, to_json, validate_json_str
 
 # =============================================================================
 # Inventory Management
@@ -105,7 +105,7 @@ def update_inventory(
     inventory_id: int,
     name: str | None = None,
     description: str | None = None,
-    variables: str | None = None,
+    variables: OptionalJsonText = None,
 ) -> str:
     """Update AWX inventory metadata.
 
@@ -279,7 +279,7 @@ def update_inventory_source(
     name: str | None = None,
     source: str | None = None,
     source_path: str | None = None,
-    source_vars: str | None = None,
+    source_vars: OptionalJsonText = None,
     credential_id: int | None = None,
     overwrite: bool | None = None,
     overwrite_vars: bool | None = None,

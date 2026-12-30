@@ -10,7 +10,7 @@ from typing import Any
 
 from ..client import get_ansible_client, handle_pagination
 from ..server import read_tool, write_tool
-from ..utils import parse_json_str, to_json, validate_json_str
+from ..utils import OptionalJsonText, parse_json_str, to_json, validate_json_str
 
 
 @read_tool
@@ -142,7 +142,7 @@ def update_job_template(
     project_id: int | None = None,
     playbook: str | None = None,
     description: str | None = None,
-    extra_vars: str | None = None,
+    extra_vars: OptionalJsonText = None,
     job_type: str | None = None,
     verbosity: int | None = None,
     limit: str | None = None,
@@ -242,7 +242,7 @@ def delete_job_template(template_id: int) -> str:
 @write_tool(destructive=True)
 def launch_job(
     template_id: int,
-    extra_vars: str | None = None,
+    extra_vars: OptionalJsonText = None,
     inventory: int | None = None,
     credential: int | None = None,
     limit: str | None = None,
