@@ -285,28 +285,45 @@ Use `--preset` on a local or central server. Presets default to `--access read`.
 
 ### custom
 
-Set `ANSIBLE_TOKEN` in your shell and edit the list to include just the tools you need. The shell passes the list as comma-separated names to `--tools`.
+Select `custom` and set `AWX_MCP_TOOLS` or `--tools` to the comma-separated names of the tools you want to enable. This selection covers job lookup, events, and stdout.
 
-```bash
-awx_tools=(
-  list_jobs
-  get_job_stdout
-)
-awx_tool_csv=$(IFS=,; printf '%s' "${awx_tools[*]}")
-
-uvx --from awx-mcp==1.1.0 awx-mcp \
-  --remote https://awx-mcp.example.com/mcp \
-  --preset custom --tools "$awx_tool_csv"
-```
+`list_jobs,get_job,get_job_events,get_job_stdout`
 
 ## Usage Examples
 
-| Preset | Example 1 | Example 2 |
-|--------|-----------|-----------|
-| `normal` | Show the status and recent events for job 42. | After I confirm the template and inputs, launch the Daily Inventory Check template and report its job ID. Requires write access. |
-| `auditor` | Review the last 20 activity stream entries and identify changes to inventories. | Summarize the AWX dashboard's job totals and failed-job count. |
-| `administrator` | List execution instances and identify nodes with zero available capacity. | List recent system jobs and report the status of the latest one. |
-| `custom` | List the five most recent failed jobs. | Show the stdout for failed job 42 and summarize its error. |
+### normal
+
+The launch example requires write mode and Execute permission on the job template.
+
+```text
+### Example 1
+Check the status of job 42 and show its five most recent events.
+
+### Example 2
+Find the Daily Inventory Check job template I can execute. Show me the template and its launch inputs. After I confirm, launch it and report the job ID.
+```
+
+### auditor
+
+```text
+### Example 1
+Review the 20 most recent inventory changes in the AWX activity stream. Show who made each change and when.
+
+### Example 2
+Summarize the controller-wide job and inventory counts from the AWX dashboard.
+```
+
+### administrator
+
+These examples require a system administrator account and write mode.
+
+```text
+### Example 1
+Check whether the Platform Sandbox organization already exists. If it is missing, show me the proposed settings and create it after I confirm.
+
+### Example 2
+Check for an existing Shared Automation execution environment. After I confirm, register registry.example.com/awx/ee:1.1.0 as a global execution environment and report its ID.
+```
 
 ## Resources and runbook prompts
 
@@ -574,4 +591,36 @@ The preset, toolset, and AWX permissions determine which tools a caller can use.
 
 [Troubleshooting guide](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/troubleshooting.md)
 
-[Contributing](https://github.com/lycorp-jp/awx-mcp/blob/main/CONTRIBUTING.md) | [Code of Conduct](https://github.com/lycorp-jp/awx-mcp/blob/main/CODE_OF_CONDUCT.md) | [Changelog](https://github.com/lycorp-jp/awx-mcp/blob/main/CHANGELOG.md) | [Security Policy](https://github.com/lycorp-jp/awx-mcp/blob/main/SECURITY.md) | [Apache 2.0](https://github.com/lycorp-jp/awx-mcp/blob/main/LICENSE)
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](https://github.com/lycorp-jp/awx-mcp/blob/main/CONTRIBUTING.md) for guidelines on how to submit issues, propose changes, and open pull requests.
+
+## Code of Conduct
+
+This project follows the [Code of Conduct](https://github.com/lycorp-jp/awx-mcp/blob/main/CODE_OF_CONDUCT.md). By participating you agree to abide by its terms.
+
+## Changelog
+
+See [CHANGELOG.md](https://github.com/lycorp-jp/awx-mcp/blob/main/CHANGELOG.md) for a history of notable changes.
+
+## Security Policy
+
+For vulnerability disclosure, the threat model, and security history, see [SECURITY.md](https://github.com/lycorp-jp/awx-mcp/blob/main/SECURITY.md).
+
+---
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=lycorp-jp%2Fawx-mcp&amp;type=date&amp;legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=lycorp-jp/awx-mcp&amp;type=Date&amp;legend=top-left&amp;theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=lycorp-jp/awx-mcp&amp;type=Date&amp;legend=top-left" />
+    <img alt="Star History chart for lycorp-jp/awx-mcp" src="https://api.star-history.com/svg?repos=lycorp-jp/awx-mcp&amp;type=Date&amp;legend=top-left" />
+  </picture>
+</a>
+
+---
+
+## License
+
+Apache License 2.0. See [LICENSE](https://github.com/lycorp-jp/awx-mcp/blob/main/LICENSE) for details.

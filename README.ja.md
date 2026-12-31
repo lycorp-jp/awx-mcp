@@ -285,28 +285,45 @@ agy mcp add awx -- uvx --from awx-mcp==1.1.0 awx-mcp \
 
 ### custom
 
-シェルで `ANSIBLE_TOKEN` を設定し、次のリストに必要なツールだけを残します。ツール名はカンマ区切りで `--tools` に渡されます。
+`custom` を選択し、有効にするツール名をカンマ区切りで `AWX_MCP_TOOLS` または `--tools` に指定します。以下はジョブの参照、イベント、標準出力に使うツールです。
 
-```bash
-awx_tools=(
-  list_jobs
-  get_job_stdout
-)
-awx_tool_csv=$(IFS=,; printf '%s' "${awx_tools[*]}")
-
-uvx --from awx-mcp==1.1.0 awx-mcp \
-  --remote https://awx-mcp.example.com/mcp \
-  --preset custom --tools "$awx_tool_csv"
-```
+`list_jobs,get_job,get_job_events,get_job_stdout`
 
 ## 使用例
 
-| プリセット | 例 1 | 例 2 |
-|------------|------|------|
-| `normal` | ジョブ 42 の状態と最近のイベントを表示してください。 | テンプレートと入力項目を確認したら Daily Inventory Check を起動し、ジョブ ID を知らせてください。書き込みモードが必要です。 |
-| `auditor` | 直近 20 件のアクティビティストリームからインベントリーの変更を調べてください。 | AWX ダッシュボードからジョブの総数と失敗数を要約してください。 |
-| `administrator` | 実行インスタンスを一覧表示し、空き容量が 0 のノードを示してください。 | 最近のシステムジョブを一覧表示し、最新ジョブの状態を知らせてください。 |
-| `custom` | 直近で失敗した 5 件のジョブを表示してください。 | 失敗したジョブ 42 の標準出力を確認し、エラーを要約してください。 |
+### normal
+
+起動の例には書き込みモードと対象のジョブテンプレートに対する実行権限が必要です。
+
+```text
+### 例 1
+ジョブ 42 の状態と最新のイベント 5 件を表示してください。
+
+### 例 2
+実行権限のある Daily Inventory Check ジョブテンプレートを探し、起動時の入力項目を表示してください。私が確認したら起動してジョブ ID を知らせてください。
+```
+
+### auditor
+
+```text
+### 例 1
+AWX のアクティビティストリームから最新のインベントリー変更 20 件を確認し、変更者、時刻、変更内容をまとめてください。
+
+### 例 2
+AWX ダッシュボードからコントローラー全体のジョブとインベントリーの集計を表示してください。
+```
+
+### administrator
+
+どちらの例も AWX の System Administrator 権限と書き込みモードが必要です。
+
+```text
+### 例 1
+Platform Sandbox 組織が存在するか確認してください。存在しない場合は設定案を表示し、私が確認したら作成してください。
+
+### 例 2
+Shared Automation 実行環境が存在するか確認してください。私が確認したら registry.example.com/awx/ee:1.1.0 をグローバルな実行環境として登録し、ID を知らせてください。
+```
 
 ## リソースと運用プロンプト
 
@@ -574,4 +591,24 @@ uvx --from awx-mcp==1.1.0 awx-mcp \
 
 [トラブルシューティングガイド](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/troubleshooting.ja.md)
 
-[コントリビューション](https://github.com/lycorp-jp/awx-mcp/blob/main/CONTRIBUTING.md) | [行動規範](https://github.com/lycorp-jp/awx-mcp/blob/main/CODE_OF_CONDUCT.md) | [変更履歴](https://github.com/lycorp-jp/awx-mcp/blob/main/CHANGELOG.md) | [セキュリティポリシー](https://github.com/lycorp-jp/awx-mcp/blob/main/SECURITY.md) | [Apache 2.0](https://github.com/lycorp-jp/awx-mcp/blob/main/LICENSE)
+## コントリビューション
+
+コントリビューションを歓迎します。Issue の提出、変更の提案、PR のオープン方法については [CONTRIBUTING.md](https://github.com/lycorp-jp/awx-mcp/blob/main/CONTRIBUTING.md) を参照してください。
+
+## 行動規範
+
+このプロジェクトは[行動規範](https://github.com/lycorp-jp/awx-mcp/blob/main/CODE_OF_CONDUCT.md)に従います。参加することで、その条項に同意したものとみなされます。
+
+## 変更履歴
+
+主な変更の履歴は [CHANGELOG.md](https://github.com/lycorp-jp/awx-mcp/blob/main/CHANGELOG.md) を参照してください。
+
+## セキュリティポリシー
+
+脆弱性の開示、脅威モデル、セキュリティ履歴については [SECURITY.md](https://github.com/lycorp-jp/awx-mcp/blob/main/SECURITY.md) を参照してください。
+
+---
+
+## ライセンス
+
+Apache License 2.0 - 詳細は [LICENSE](https://github.com/lycorp-jp/awx-mcp/blob/main/LICENSE) を参照してください。

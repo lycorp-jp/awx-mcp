@@ -285,28 +285,45 @@ agy mcp add awx -- uvx --from awx-mcp==1.1.0 awx-mcp \
 
 ### custom
 
-셸에 `ANSIBLE_TOKEN`을 설정하고, 아래 목록에 필요한 도구만 남기세요. 목록은 쉼표로 연결되어 `--tools`에 전달됩니다.
+`custom`을 선택하고, 활성화할 도구 이름을 쉼표로 구분해 `AWX_MCP_TOOLS` 또는 `--tools`에 지정하세요. 아래 목록은 Job 조회, 이벤트 확인, stdout 확인에 필요한 도구입니다.
 
-```bash
-awx_tools=(
-  list_jobs
-  get_job_stdout
-)
-awx_tool_csv=$(IFS=,; printf '%s' "${awx_tools[*]}")
-
-uvx --from awx-mcp==1.1.0 awx-mcp \
-  --remote https://awx-mcp.example.com/mcp \
-  --preset custom --tools "$awx_tool_csv"
-```
+`list_jobs,get_job,get_job_events,get_job_stdout`
 
 ## 사용 예시
 
-| 프리셋 | 예시 1 | 예시 2 |
-|--------|--------|--------|
-| `normal` | Job 42의 상태와 최근 이벤트를 보여줘. | 템플릿과 입력값을 내가 확인하면 Daily Inventory Check 템플릿을 실행하고 Job ID를 알려줘. 쓰기 모드 필요. |
-| `auditor` | 최근 Activity Stream 20건에서 Inventory 변경 이력을 찾아줘. | AWX Dashboard에서 전체 Job 수와 실패한 Job 수를 요약해 줘. |
-| `administrator` | 실행 Instance 목록을 확인하고 가용 용량이 0인 노드를 알려줘. | 최근 System Job 목록을 조회하고 가장 최근 Job의 상태를 알려줘. |
-| `custom` | 최근 실패한 Job 5개를 보여줘. | 실패한 Job 42의 stdout을 확인하고 오류를 요약해 줘. |
+### normal
+
+Job 실행 예시에는 쓰기 모드와 해당 Job Template의 Execute 권한이 필요합니다.
+
+```text
+### 예시 1
+Job 42의 상태와 최근 이벤트 5개를 보여줘.
+
+### 예시 2
+내게 실행 권한이 있는 Daily Inventory Check Job Template을 찾아서 입력값을 보여줘. 내가 확인하면 실행하고 Job ID를 알려줘.
+```
+
+### auditor
+
+```text
+### 예시 1
+AWX Activity Stream의 최근 Inventory 변경 20건에서 누가 언제 무엇을 변경했는지 정리해 줘.
+
+### 예시 2
+AWX Dashboard에서 Controller 전체의 Job과 Inventory 집계를 보여줘.
+```
+
+### administrator
+
+두 예시 모두 AWX System Administrator 권한과 쓰기 모드가 필요합니다.
+
+```text
+### 예시 1
+Platform Sandbox Organization이 이미 있는지 확인해 줘. 없으면 생성할 설정을 보여주고, 내가 확인하면 만들어 줘.
+
+### 예시 2
+Shared Automation Execution Environment가 있는지 확인해 줘. 내가 확인하면 registry.example.com/awx/ee:1.1.0을 전역 Execution Environment로 등록하고 ID를 알려줘.
+```
 
 ## 리소스와 운영 프롬프트
 
@@ -574,4 +591,24 @@ uvx --from awx-mcp==1.1.0 awx-mcp \
 
 [문제 해결 가이드](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/troubleshooting.ko.md)
 
-[기여 안내](https://github.com/lycorp-jp/awx-mcp/blob/main/CONTRIBUTING.md) | [행동 강령](https://github.com/lycorp-jp/awx-mcp/blob/main/CODE_OF_CONDUCT.md) | [변경 이력](https://github.com/lycorp-jp/awx-mcp/blob/main/CHANGELOG.md) | [보안 정책](https://github.com/lycorp-jp/awx-mcp/blob/main/SECURITY.md) | [Apache 2.0](https://github.com/lycorp-jp/awx-mcp/blob/main/LICENSE)
+## 기여하기
+
+기여를 환영합니다. 이슈 제출, 변경 제안, PR 오픈 방법은 [CONTRIBUTING.md](https://github.com/lycorp-jp/awx-mcp/blob/main/CONTRIBUTING.md)를 참고하세요.
+
+## 행동 강령
+
+이 프로젝트는 [행동 강령](https://github.com/lycorp-jp/awx-mcp/blob/main/CODE_OF_CONDUCT.md)을 따릅니다. 참여 시 해당 조항을 준수해야 합니다.
+
+## 변경 이력
+
+주요 변경 사항의 이력은 [CHANGELOG.md](https://github.com/lycorp-jp/awx-mcp/blob/main/CHANGELOG.md)를 참조하세요.
+
+## 보안 정책
+
+취약점 공개, 위협 모델, 보안 이력은 [SECURITY.md](https://github.com/lycorp-jp/awx-mcp/blob/main/SECURITY.md)를 참조하세요.
+
+---
+
+## 라이선스
+
+Apache License 2.0 - 자세한 내용은 [LICENSE](https://github.com/lycorp-jp/awx-mcp/blob/main/LICENSE) 파일을 참조하세요.
