@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,48 +14,72 @@ concurrency:
 
 jobs:
   build:
-    # Forks must opt into their own OCI identity before enabling publication.
-    if: github.repository == 'lycorp-jp/awx-mcp'
+    if: github.repository == 'lycorp-jp/awx-mcp' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      version: ${{ steps.release.outputs.version }}
+      publish_oci: ${{ steps.release.outputs.publish_oci }}
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
-      - run: uv sync --frozen --dev
-      - name: Validate tag, changelog and OCI identity before any publication
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          RELEASE_REPOSITORY: ${{ github.repository }}
-        run: >-
-          uv run python scripts/prepare_release.py "$RELEASE_TAG"
-          --repository "$RELEASE_REPOSITORY" --output-dir .release
-      - name: Validate official Registry schema before any publication
-        run: |
-          curl --fail --silent --show-error --location https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json --output "$RUNNER_TEMP/server.schema.json"
-          uv run --with jsonschema==4.26.0 python -m jsonschema --instance .release/server.json "$RUNNER_TEMP/server.schema.json"
-      - id: version
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
-      - run: uv run pytest tests/ --cov=awx_mcp --cov-fail-under=100
-      - run: uv build
-      - name: Smoke test isolated wheel installation
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.5"
+      - run: uv sync --locked --dev --python 3.12
+      - name: Validate the release and choose channels
+        id: release
         shell: bash
         run: |
-          wheels=(dist/*.whl)
-          uvx --isolated --from "${wheels[0]}" awx-mcp --version
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            git merge-base --is-ancestor HEAD refs/remotes/origin/main
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$(uv version --locked --short)"
+          fi
+          publish_oci=true
+          options=()
+          # The first PyPI release publishes Python distributions only.
+          if [[ "$tag" == v1.1.0 ]]; then
+            publish_oci=false
+            options+=(--python-only)
+          fi
+          uv run --locked python scripts/prepare_release.py "$tag" \
+            --repository "$GITHUB_REPOSITORY" --output-dir "$RUNNER_TEMP/awx-release" \
+            "${options[@]}"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "publish_oci=$publish_oci" >> "$GITHUB_OUTPUT"
+      - name: Validate the OCI Registry schema
+        if: steps.release.outputs.publish_oci == 'true'
+        run: |
+          curl --fail --silent --show-error --location https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json --output "$RUNNER_TEMP/server.schema.json"
+          uv run --with jsonschema==4.26.0 python -m jsonschema --instance "$RUNNER_TEMP/awx-release/server.json" "$RUNNER_TEMP/server.schema.json"
+      - name: Check documentation and run tests
+        run: |
+          uv run --locked python scripts/check_doc_parity.py
+          uv run --locked pytest tests/ --cov=awx_mcp --cov-fail-under=100
+      - name: Build and test the wheel and source distribution
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          dist="$RUNNER_TEMP/awx-release/dist"
+          uv build --out-dir "$dist"
+          uvx --python 3.12 --from twine==7.0.0 twine check --strict "$dist"/*
+          for package in "$dist"/*.whl "$dist"/*.tar.gz; do
+            installed="$(uvx --isolated --python 3.12 --from "$package" awx-mcp --version)"
+            test "$installed" = "awx-mcp $RELEASE_VERSION"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: release-files
-          include-hidden-files: true
-          path: |
-            dist/*
-            .release/*
+          if-no-files-found: error
+          path: ${{ runner.temp }}/awx-release/
 
   image:
     needs: build
-    if: github.repository == 'lycorp-jp/awx-mcp'
+    if: github.repository == 'lycorp-jp/awx-mcp' && github.event_name == 'push' && needs.build.outputs.publish_oci == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -90,7 +115,11 @@ jobs:
 
   github-release:
     needs: [build, image]
-    if: github.repository == 'lycorp-jp/awx-mcp'
+    if: >-
+      !cancelled() && github.repository == 'lycorp-jp/awx-mcp' &&
+      github.event_name == 'push' && needs.build.result == 'success' &&
+      (needs.image.result == 'success' ||
+        (needs.image.result == 'skipped' && needs.build.outputs.publish_oci == 'false'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -100,15 +129,74 @@ jobs:
           name: release-files
       - uses: softprops/action-gh-release@v3
         with:
-          body_path: .release/release-notes.md
+          body_path: release-notes.md
           files: |
-            dist/*
-            .release/server.json
+            dist/*.whl
+            dist/*.tar.gz
+            ${{ needs.build.outputs.publish_oci == 'true' && 'server.json' || '' }}
           fail_on_unmatched_files: true
+
+  pypi:
+    needs: [build, github-release]
+    if: github.repository == 'lycorp-jp/awx-mcp' && github.event_name == 'push' && needs.build.outputs.publish_oci == 'false'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/awx-mcp/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.5"
+          enable-cache: false
+      - name: Publish using PyPI Trusted Publishing
+        run: >-
+          uv publish --no-config --trusted-publishing always
+          --publish-url https://upload.pypi.org/legacy/
+          --check-url https://pypi.org/simple/ dist/*.whl dist/*.tar.gz
+
+  verify-pypi:
+    needs: [build, pypi]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.5"
+          enable-cache: false
+      - name: Compare published files and verify a fresh installation
+        env:
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          metadata="$RUNNER_TEMP/pypi-release.json"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 20 \
+            --output "$metadata" "https://pypi.org/pypi/awx-mcp/$RELEASE_VERSION/json"
+          for package in dist/*.whl dist/*.tar.gz; do
+            name="${package##*/}"
+            expected="$(jq -er --arg name "$name" \
+              '.urls[] | select(.filename == $name) | .digests.sha256' "$metadata")"
+            digest="$(sha256sum "$package")"
+            test "${digest%% *}" = "$expected"
+            curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+              --max-time 20 --output "$RUNNER_TEMP/$name" \
+              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$name"
+            cmp "$package" "$RUNNER_TEMP/$name"
+          done
+          installed="$(uvx --no-config --isolated --no-cache --python 3.12 \
+            --default-index https://pypi.org/simple/ --from "awx-mcp==$RELEASE_VERSION" \
+            awx-mcp --version)"
+          test "$installed" = "awx-mcp $RELEASE_VERSION"
 
   mcp-registry:
     needs: [build, image, github-release]
-    if: github.repository == 'lycorp-jp/awx-mcp'
+    if: github.repository == 'lycorp-jp/awx-mcp' && github.event_name == 'push' && needs.build.outputs.publish_oci == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -124,8 +212,8 @@ jobs:
       - name: Build pinned official publisher from checksum-verified Go module
         run: go install github.com/modelcontextprotocol/registry/cmd/publisher@v1.8.1
       - name: Validate manifest with the Registry API
-        run: publisher validate .release/server.json
+        run: publisher validate server.json
       - name: Authenticate using GitHub OIDC
         run: publisher login github-oidc
       - name: Publish the already validated OCI manifest
-        run: publisher publish .release/server.json
+        run: publisher publish server.json

@@ -114,7 +114,7 @@ def release_fixture(tmp_path, version="1.0.0"):
     return tmp_path
 
 
-def prepare(root, tag="v1.0.0", repository="lycorp-jp/awx-mcp"):
+def prepare(root, tag="v1.0.0", repository="lycorp-jp/awx-mcp", *, python_only=False):
     return subprocess.run(
         [
             sys.executable,
@@ -126,6 +126,7 @@ def prepare(root, tag="v1.0.0", repository="lycorp-jp/awx-mcp"):
             repository,
             "--output-dir",
             str(root / "output"),
+            *(["--python-only"] if python_only else []),
         ],
         text=True,
         capture_output=True,
@@ -143,6 +144,34 @@ def test_prepare_semver_release_and_extract_only_its_notes(tmp_path, version):
     assert "Historical release." not in notes
     assert "example.com/compare" not in notes
     assert json.loads((root / "output/server.json").read_text())["version"] == version
+
+
+def test_prepare_python_release_exports_only_release_notes(tmp_path):
+    root = release_fixture(tmp_path, "1.1.0")
+    (root / "server.json").unlink()
+    result = prepare(root, "v1.1.0", python_only=True)
+    assert result.returncode == 0, result.stderr
+    output = root / "output"
+    assert sorted(path.name for path in output.iterdir()) == ["release-notes.md"]
+    assert (output / "release-notes.md").read_text().startswith("## [1.1.0]")
+
+
+def test_prepare_python_release_checks_repository(tmp_path):
+    root = release_fixture(tmp_path, "1.1.0")
+    result = prepare(root, "v1.1.0", "argon-kr/awx-mcp", python_only=True)
+    assert result.returncode == 1
+    assert "restricted to lycorp-jp/awx-mcp" in result.stderr
+    assert not (root / "output").exists()
+
+
+def test_prepare_python_release_checks_distribution_name(tmp_path):
+    root = release_fixture(tmp_path, "1.1.0")
+    project = root / "pyproject.toml"
+    project.write_text(project.read_text().replace('"awx-mcp"', '"another-project"'))
+    result = prepare(root, "v1.1.0", python_only=True)
+    assert result.returncode == 1
+    assert "The PyPI distribution name must be awx-mcp." in result.stderr
+    assert not (root / "output").exists()
 
 
 @pytest.mark.parametrize(

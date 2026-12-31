@@ -76,17 +76,57 @@ def project_sync_review(project_id: str) -> str:
 
 
 _PROMPTS = (
-    (failed_job_triage, frozenset({"jobs"})),
-    (pre_change_inventory_check, frozenset({"inventories", "hosts", "groups"})),
-    (project_sync_review, frozenset({"projects"})),
+    (
+        failed_job_triage,
+        frozenset({"jobs"}),
+        frozenset(
+            {
+                "get_job",
+                "get_job_stdout",
+                "get_job_events",
+                "get_job_host_summaries",
+            }
+        ),
+    ),
+    (
+        pre_change_inventory_check,
+        frozenset({"inventories", "hosts", "groups"}),
+        frozenset(
+            {
+                "get_inventory",
+                "list_hosts",
+                "list_groups",
+                "list_inventory_sources",
+                "get_inventory_source",
+                "list_inventory_updates",
+            }
+        ),
+    ),
+    (
+        project_sync_review,
+        frozenset({"projects"}),
+        frozenset(
+            {
+                "get_project",
+                "list_project_updates",
+                "get_project_update",
+                "get_project_update_stdout",
+                "list_project_playbooks",
+            }
+        ),
+    ),
 )
 
 
-def register_prompts(target: MCPServer, settings: Settings) -> None:
+def register_prompts(
+    target: MCPServer, settings: Settings, preset_tools: frozenset[str] | None = None
+) -> None:
     """Expose a runbook only when every read toolset it requires is enabled."""
     registered = {prompt.name for prompt in target._prompt_manager.list_prompts()}
-    for function, required in _PROMPTS:
+    for function, required_sets, required_tools in _PROMPTS:
         if function.__name__ in registered:
             target._prompt_manager.remove_prompt(function.__name__)
-        if settings.toolsets is None or required.issubset(settings.toolsets):
+        if (
+            settings.toolsets is None or required_sets.issubset(settings.toolsets)
+        ) and (preset_tools is None or required_tools.issubset(preset_tools)):
             target.prompt()(function)

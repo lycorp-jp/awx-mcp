@@ -7,6 +7,8 @@ import sys
 from dataclasses import replace
 from importlib.metadata import version
 
+from .presets import ACCESS_MODES, PRESET_NAMES
+
 
 def main():
     """Entry point for the awx-mcp command.
@@ -79,12 +81,27 @@ def main():
         action="store_true",
         help="Restrict to read tools (also enabled by AWX_MCP_READ_ONLY).",
     )
+    parser.add_argument(
+        "--preset",
+        choices=PRESET_NAMES,
+        help="AWX role preset (env: AWX_MCP_PRESET).",
+    )
+    parser.add_argument(
+        "--tools",
+        metavar="NAMES",
+        help="Comma-separated tool names for the custom preset (env: AWX_MCP_TOOLS).",
+    )
+    parser.add_argument(
+        "--access",
+        choices=ACCESS_MODES,
+        help="Role preset access (env: AWX_MCP_ACCESS). Defaults to read for a preset.",
+    )
     args = parser.parse_args()
 
-    from .settings import Settings, parse_toolsets
+    from .settings import Settings, parse_tools, parse_toolsets
 
     overrides = {}
-    for field in ("host", "port"):
+    for field in ("host", "port", "preset", "access"):
         if getattr(args, field) is not None:
             overrides[field] = getattr(args, field)
     if args.remote is not None:
@@ -92,6 +109,8 @@ def main():
     try:
         if args.toolsets is not None:
             overrides["toolsets"] = parse_toolsets(args.toolsets)
+        if args.tools is not None:
+            overrides["tools"] = parse_tools(args.tools)
         settings = Settings.from_env(overrides=overrides)
         settings = replace(settings, read_only=settings.read_only or args.read_only)
     except ValueError as exc:

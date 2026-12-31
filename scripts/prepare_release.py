@@ -1,4 +1,4 @@
-"""Validate a tag against package, changelog and OCI metadata before publishing."""
+"""Validate release metadata and prepare files for the selected channels."""
 
 import argparse
 import json
@@ -10,7 +10,9 @@ from changelog_section import release_section, sections
 REPOSITORY = "lycorp-jp/awx-mcp"
 
 
-def prepare(root: Path, tag: str, repository: str) -> tuple[str, dict]:
+def prepare(
+    root: Path, tag: str, repository: str, *, python_only: bool = False
+) -> tuple[str, dict | None]:
     if repository != REPOSITORY:
         raise ValueError(
             "Publishing upstream identity is restricted to lycorp-jp/awx-mcp."
@@ -26,11 +28,14 @@ def prepare(root: Path, tag: str, repository: str) -> tuple[str, dict]:
         (root / "pyproject.toml").read_text(),
         re.MULTILINE | re.DOTALL,
     )
-    package_version = re.search(
-        r'^version\s*=\s*"([^"]+)"', project[1] if project else "", re.MULTILINE
-    )
+    metadata = project[1] if project else ""
+    package_version = re.search(r'^version\s*=\s*"([^"]+)"', metadata, re.MULTILINE)
     if not package_version or package_version[1] != version:
         raise ValueError(f"Tag {tag} does not match pyproject.toml version.")
+    if python_only and not re.search(
+        r'^name\s*=\s*"awx-mcp"\s*$', metadata, re.MULTILINE
+    ):
+        raise ValueError("The PyPI distribution name must be awx-mcp.")
     changelog = (root / "CHANGELOG.md").read_text()
     entries = sections(changelog)
     released = [entry[0] for entry in entries if entry[0] != "Unreleased"]
@@ -46,6 +51,9 @@ def prepare(root: Path, tag: str, repository: str) -> tuple[str, dict]:
                     "Unreleased contains changes. Cut a dated release before tagging."
                 )
     notes = release_section(changelog, version)
+    if python_only:
+        return notes, None
+
     manifest = json.loads((root / "server.json").read_text())
     if (
         manifest.get("version") != version
@@ -74,14 +82,24 @@ def main() -> None:
     )
     parser.add_argument("--repository", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument(
+        "--python-only",
+        action="store_true",
+        help="Prepare release notes for Python distributions.",
+    )
     args = parser.parse_args()
     try:
-        notes, manifest = prepare(args.root, args.tag, args.repository)
+        notes, manifest = prepare(
+            args.root, args.tag, args.repository, python_only=args.python_only
+        )
     except (OSError, ValueError) as exc:
         parser.exit(1, f"Release preparation failed: {exc}\n")
     args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / "release-notes.md").write_text(notes)
-    (args.output_dir / "server.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    if manifest is not None:
+        (args.output_dir / "server.json").write_text(
+            json.dumps(manifest, indent=2) + "\n"
+        )
     print(f"Validated release {args.tag}.")
 
 

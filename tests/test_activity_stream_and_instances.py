@@ -16,6 +16,8 @@ from __future__ import annotations
 import json
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from awx_mcp.tools import instances as instances_mod
 from awx_mcp.tools import system as system_mod
 from tests.conftest import fake_client_factory
@@ -72,6 +74,20 @@ def test_activity_stream_type_only_filters_global_by_object1():
     assert api.request.call_args.args[1] == "/api/v2/activity_stream/"
     sent_params = api.request.call_args.kwargs.get("params") or {}
     assert sent_params.get("object1") == "job_template"
+
+
+@pytest.mark.parametrize("kind", ["schedule", "notification_template", "label"])
+def test_activity_stream_without_per_object_route_requires_a_type_only_filter(kind):
+    api = MagicMock()
+    api.request.return_value = _paginated([])
+    with patch.object(system_mod, "get_ansible_client", new=fake_client_factory(api)):
+        with pytest.raises(ValueError, match="no per-object activity stream"):
+            system_mod.list_activity_stream(object_type=kind, object_id=5)
+        api.request.assert_not_called()
+        system_mod.list_activity_stream(object_type=kind)
+
+    assert api.request.call_args.args[1] == "/api/v2/activity_stream/"
+    assert api.request.call_args.kwargs["params"]["object1"] == kind
 
 
 def test_activity_stream_unknown_type_with_id_falls_back_to_global_filter():

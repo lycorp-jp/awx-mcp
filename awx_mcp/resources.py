@@ -83,14 +83,18 @@ def _reader(spec: ResourceSpec) -> Callable[[str], str]:
     return read
 
 
-def register_resources(target: MCPServer, settings: Settings) -> None:
+def register_resources(
+    target: MCPServer, settings: Settings, preset_tools: frozenset[str] | None = None
+) -> None:
     """Replace owned templates while preserving unrelated registrations."""
     # SDK 2.x has no public template-removal API. It does not cache resources
     # instantiated from templates, so removing the template also removes reads.
     for spec in _RESOURCES:
         target._resource_manager._templates.pop(spec.uri, None)
     for spec in _RESOURCES:
-        if settings.toolsets is None or spec.toolset in settings.toolsets:
+        if (settings.toolsets is None or spec.toolset in settings.toolsets) and (
+            preset_tools is None or spec.read.__name__ in preset_tools
+        ):
             target.resource(
                 spec.uri,
                 name=spec.name,

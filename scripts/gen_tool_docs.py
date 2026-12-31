@@ -98,10 +98,9 @@ def render_tables(catalog: Catalog) -> str:
     ]
     for toolset in catalog.toolsets:
         tools = [tool for tool in catalog.tools if tool.toolset == toolset]
-        default = sum(not tool.opt_in for tool in tools)
         lines.extend(
             [
-                f"### `{toolset}` ({len(tools)} tools, {default} default)",
+                f"### `{toolset}` ({len(tools)} tools)",
                 "",
                 "| Tool | Access | Summary |",
                 "|------|--------|---------|",
@@ -109,8 +108,6 @@ def render_tables(catalog: Catalog) -> str:
         )
         for tool in tools:
             access = "Read" if tool.read_only else "Write"
-            if tool.opt_in:
-                access += " (opt-in)"
             lines.append(f"| `{tool.name}` | {access} | {tool.summary} |")
         lines.append("")
     return "\n".join(lines).rstrip()
@@ -146,44 +143,14 @@ def replace_region(content: str, name: str, rendered: str) -> str:
 # match. CHANGELOG is not an input. Named groups identify live registry values.
 COUNT_PATTERNS = (
     r"/badge/MCP_Tools-(?P<total>\d+)-blue",
-    r'^    AWX_MCP\["AWX MCP Server<br/>\(awx-mcp\)<br/>'
-    r"(?P<total>\d+) tools \((?P<default>\d+) default \+ (?P<opt_in>\d+) opt-in\)",
-    r'^    AWX_MCP\["AWX MCP Server<br/>\(awx-mcp\)<br/>'
-    r"(?P<total>\d+)개 도구 \(기본 (?P<default>\d+) \+ opt-in (?P<opt_in>\d+)\)",
-    r'^    AWX_MCP\["AWX MCP Server<br/>\(awx-mcp\)<br/>'
-    r"(?P<total>\d+) ツール \(デフォルト (?P<default>\d+) \+ opt-in (?P<opt_in>\d+)\)",
-    r'^description = "MCP server for AWX/Ansible Tower [-\u2014] '
-    r"(?P<total>\d+) tools \((?P<default>\d+) default \+ (?P<opt_in>\d+) opt-in\)"
-    r' for REST API v2"$',
-    r"^\| (?P<total>\d+) tools across (?P<toolsets>\d+) AWX domains \|",
-    r"^\| AWX의 (?P<toolsets>\d+)개 영역을 지원하는 (?P<total>\d+)개 도구 \|",
-    r"^\| AWX の (?P<toolsets>\d+) 領域を扱う (?P<total>\d+) ツール \|",
-    r"^(?P<default>\d+) tools are enabled by default\. "
-    r"(?P<opt_in>Four|\d+) credential/user write tools",
-    r"^기본으로 (?P<default>\d+)개 도구가 활성화됩니다\. "
-    r"자격 증명/사용자 쓰기 도구 (?P<opt_in>\d+)개",
-    r"^デフォルトでは (?P<default>\d+) ツールが有効です。"
-    r"認証情報/ユーザー書き込みツール (?P<opt_in>\d+) 個",
-    r"The default still exposes (?P<default>\d+) tools, "
-    r"including writes permitted by AWX RBAC\.",
-    r"기본 설정에서는 AWX RBAC가 허용하는 쓰기 작업을 포함해 "
-    r"(?P<default>\d+)개 도구를 노출합니다\.",
-    r"既定では AWX RBAC が許可する書き込みを含めて "
-    r"(?P<default>\d+) ツールを公開します。",
-    r"Opt-in for the (?P<opt_in>\d+) credential/user write tools",
-    r"자격 증명/사용자 쓰기 도구 (?P<opt_in>\d+)개의 활성화 여부",
-    r"Form mode elicitation で機密データを収集する "
-    r"(?P<opt_in>\d+) つの認証情報/ユーザー書き込みツール",
-    r"^(?P<opt_in>Four|\d+) tools - `create_credential`",
-    r"^\*\*(?P<total>\d+) tools\*\* across (?P<toolsets>\d+) modules\. "
-    r"By default (?P<default>\d+) are registered; the (?P<opt_in>\d+) marked",
-    r"^총 \*\*(?P<total>\d+)개\*\* 도구를 (?P<toolsets>\d+)개 모듈로 제공합니다\. "
-    r"기본값으로 (?P<default>\d+)개가 등록되며, "
-    r"아래에서 \*\*opt-in\*\*으로 표시된 (?P<opt_in>\d+)개는",
-    r"^合計 \*\*(?P<total>\d+) 個\*\*のツールを "
-    r"(?P<toolsets>\d+) モジュールで提供します。"
-    r"デフォルトでは (?P<default>\d+) 個が登録され、"
-    r"以下の \*\*opt-in\*\* とマークされた (?P<opt_in>\d+) つは",
+    r'^description = "MCP server and client proxy for AWX REST API v2 with '
+    r'(?P<total>\d+) tools"$',
+    r"^\| (?P<total>\d+) MCP tools for AWX REST API v2 \|",
+    r"^\| AWX REST API v2용 MCP 도구 (?P<total>\d+)개 \|",
+    r"^\| AWX REST API v2 向け MCP ツール (?P<total>\d+) 個 \|",
+    r"^The default catalog registers (?P<default>\d+) tools\. ",
+    r"^기본 카탈로그에는 도구 (?P<default>\d+)개가 등록됩니다\. ",
+    r"^既定のカタログには (?P<default>\d+) 個のツールが登録されます。",
     r"^<summary><strong>Show all (?P<total>\d+) tools</strong></summary>",
     r"^<summary><strong>전체 (?P<total>\d+)개 도구 보기</strong></summary>",
     r"^<summary><strong>(?P<total>\d+)個すべてのツールを表示</strong></summary>",
@@ -199,7 +166,6 @@ def sync_counts(content: str, catalog: Catalog) -> str:
         "total": catalog.total_count,
         "default": catalog.default_count,
         "opt_in": catalog.total_count - catalog.default_count,
-        "toolsets": len(catalog.toolsets),
     }
 
     def replace(match: re.Match[str]) -> str:
