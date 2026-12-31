@@ -8,6 +8,8 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 
 ## [Unreleased]
 
+## [1.2.1] - 2027-01-01
+
 ### Changed
 - Register newly verified PyPI releases in the MCP Registry for local stdio use.
   PyPI remains the sole channel for installable distributions.
@@ -354,6 +356,7 @@ Server releases use independent SemVer:
 The README records the AWX API reference version separately. Stable releases
 use `vMAJOR.MINOR.PATCH` tags. The first GitHub and PyPI release is `1.1.0`.
 
-[Unreleased]: https://github.com/lycorp-jp/awx-mcp/compare/v1.2.0...main
+[Unreleased]: https://github.com/lycorp-jp/awx-mcp/compare/v1.2.1...main
+[1.2.1]: https://github.com/lycorp-jp/awx-mcp/releases/tag/v1.2.1
 [1.2.0]: https://github.com/lycorp-jp/awx-mcp/releases/tag/v1.2.0
 [1.1.0]: https://github.com/lycorp-jp/awx-mcp/releases/tag/v1.1.0
