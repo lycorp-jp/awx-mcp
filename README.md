@@ -1,5 +1,7 @@
 # AWX MCP Server
 
+<!-- mcp-name: io.github.lycorp-jp/awx-mcp -->
+
 Use AWX from an MCP client through a local stdio server or a shared Streamable HTTP server with each caller's AWX permissions.
 
 [![CI](https://github.com/lycorp-jp/awx-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/lycorp-jp/awx-mcp/actions/workflows/ci.yml)

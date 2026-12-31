@@ -8,6 +8,10 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 
 ## [Unreleased]
 
+### Changed
+- Register newly verified PyPI releases in the MCP Registry for local stdio use.
+  PyPI remains the sole channel for installable distributions.
+
 ## [1.2.0] - 2026-12-31
 
 ### Changed
@@ -33,7 +37,7 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 - Consolidate lint and DCO jobs into CI, check documentation parity once per
   matrix and cancel superseded runs for the same pull request.
 - Publish the verified Python distributions to PyPI. The OCI package was
-  removed and AWX MCP is not published to the MCP Registry.
+  removed and this release has no MCP Registry entry.
 
 ## [1.1.0] - 2026-12-31
 

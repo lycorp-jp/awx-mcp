@@ -1,5 +1,6 @@
 """Release preparation must reject inconsistent or unfinished releases."""
 
+import json
 import os
 import subprocess
 import sys
@@ -85,6 +86,9 @@ def test_explicit_mode_conflicts_are_usage_errors(args, remote_url):
 
 
 def release_fixture(tmp_path, version="1.0.0"):
+    (tmp_path / "README.md").write_text(
+        "# AWX MCP Server\n\n<!-- mcp-name: io.github.lycorp-jp/awx-mcp -->\n"
+    )
     (tmp_path / "pyproject.toml").write_text(
         f'[project]\nname = "awx-mcp"\nversion = "{version}"\n'
     )
@@ -126,8 +130,34 @@ def test_prepare_semver_release_and_extract_only_its_notes(tmp_path, version):
     assert "Historical release." not in notes
     assert "example.com/compare" not in notes
     assert sorted(path.name for path in (root / "output").iterdir()) == [
-        "release-notes.md"
+        "release-notes.md",
+        "server.json",
     ]
+    manifest = json.loads((root / "output/server.json").read_text())
+    assert manifest["name"] == "io.github.lycorp-jp/awx-mcp"
+    assert manifest["version"] == version
+    assert "remotes" not in manifest
+    (package,) = manifest["packages"]
+    assert package["registryType"] == "pypi"
+    assert package["identifier"] == "awx-mcp"
+    assert package["version"] == version
+    assert package["transport"] == {"type": "stdio"}
+    assert {
+        variable["name"]
+        for variable in package["environmentVariables"]
+        if variable.get("isSecret")
+    } == {"ANSIBLE_TOKEN"}
+
+
+def test_prepare_checks_pypi_readme_namespace_before_writing_output(tmp_path):
+    root = release_fixture(tmp_path)
+    (root / "README.md").write_text(
+        "# AWX MCP Server\n\n<!-- mcp-name: io.github.argon-kr/awx-mcp -->\n"
+    )
+    result = prepare(root)
+    assert result.returncode == 1
+    assert "mcp-name: io.github.lycorp-jp/awx-mcp" in result.stderr
+    assert not (root / "output").exists()
 
 
 def test_prepare_python_release_checks_repository(tmp_path):

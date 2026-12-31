@@ -42,6 +42,13 @@ jobs:
           uv run --locked python scripts/prepare_release.py "$tag" \
             --repository "$GITHUB_REPOSITORY" --output-dir "$RUNNER_TEMP/awx-release"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      - name: Validate the MCP Registry manifest schema
+        run: |
+          curl --fail --silent --show-error --location \
+            https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json \
+            --output "$RUNNER_TEMP/server.schema.json"
+          uv run --locked python -m jsonschema \
+            --instance "$RUNNER_TEMP/awx-release/server.json" "$RUNNER_TEMP/server.schema.json"
       - name: Check documentation and run tests
         run: |
           uv run --locked python scripts/check_doc_parity.py
@@ -144,3 +151,27 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           body_path: release-notes.md
+
+  mcp-registry:
+    needs: verify-pypi
+    if: github.repository == 'lycorp-jp/awx-mcp' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.2"
+          cache: false
+      - name: Build pinned official publisher from checksum-verified Go module
+        run: go install github.com/modelcontextprotocol/registry/cmd/publisher@v1.8.1
+      - name: Validate the PyPI MCP Registry manifest
+        run: publisher validate server.json
+      - name: Authenticate using GitHub OIDC
+        run: publisher login github-oidc
+      - name: Register the verified PyPI package
+        run: publisher publish server.json
