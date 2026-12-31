@@ -123,7 +123,7 @@ async def _relay_tool_call(
         if is_error:
             error_detail = _first_error_text(getattr(result, "content", []))
         return result
-    except Exception as exc:  # noqa: BLE001 — degrade, don't crash
+    except Exception as exc:  # degrade, don't crash
         success = False
         captured = exc
         return CallToolResult(
@@ -336,6 +336,6 @@ def run_proxy(url: str, settings: Settings | None = None) -> None:
         anyio.run(_run_proxy_async, url, token, ssl_verify)
     except KeyboardInterrupt:
         pass
-    except Exception as exc:  # noqa: BLE001 — surface a clean fatal error
+    except Exception as exc:  # surface a clean fatal error
         logger.error("proxy to %s failed: %s", url, exc)
         sys.exit(f"awx-mcp --remote failed: {exc}")

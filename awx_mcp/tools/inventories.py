@@ -11,7 +11,7 @@ from typing import Any
 from ..client import get_ansible_client, handle_pagination
 from ..server import read_tool, write_tool
 from ..utils import OptionalJsonText, to_json, validate_json_str
-from ._helpers import list_resource
+from ._helpers import drop_none, list_resource
 
 _INVENTORY_SUMMARY_FIELDS = (
     "id",
@@ -322,25 +322,17 @@ def update_inventory_source(
             validate_json_str(source_vars, "source_vars")
 
     with get_ansible_client() as client:
-        data: dict[str, Any] = {}
-        if name is not None:
-            data["name"] = name
-        if source is not None:
-            data["source"] = source
-        if source_path is not None:
-            data["source_path"] = source_path
-        if source_vars is not None:
-            data["source_vars"] = source_vars
-        if credential_id is not None:
-            data["credential"] = credential_id
-        if overwrite is not None:
-            data["overwrite"] = overwrite
-        if overwrite_vars is not None:
-            data["overwrite_vars"] = overwrite_vars
-        if update_on_launch is not None:
-            data["update_on_launch"] = update_on_launch
-        if description is not None:
-            data["description"] = description
+        data = drop_none(
+            name=name,
+            source=source,
+            source_path=source_path,
+            source_vars=source_vars,
+            credential=credential_id,
+            overwrite=overwrite,
+            overwrite_vars=overwrite_vars,
+            update_on_launch=update_on_launch,
+            description=description,
+        )
 
         response = client.request(
             "PATCH", f"/api/v2/inventory_sources/{source_id}/", data=data

@@ -26,7 +26,7 @@ def _ping_topology(client):
     """Return the /api/v2/ping/ payload, or {} on any error (best-effort)."""
     try:
         return client.request("GET", "/api/v2/ping/")
-    except Exception:  # noqa: BLE001 — fallback is best-effort
+    except Exception:  # fallback is best-effort
         return {}
 
 

@@ -7,7 +7,6 @@ Project CRUD, SCM sync, playbook listing, and project update monitoring.
 """
 
 from time import monotonic, sleep
-from typing import Any
 
 from ..client import (
     get_ansible_client,
@@ -15,7 +14,7 @@ from ..client import (
 )
 from ..server import read_tool, write_tool
 from ..utils import to_json
-from ._helpers import summarize_results
+from ._helpers import list_resource
 
 _PROJECT_SUMMARY_FIELDS = (
     "id",
@@ -56,17 +55,14 @@ def list_projects(
         summary_only: Keep only IDs, names, status, organization, and SCM details.
     """
     with get_ansible_client() as client:
-        params: dict[str, Any] = {"limit": limit, "offset": offset}
-
-        if project_name and project_name.strip():
-            params["name__icontains"] = project_name.strip()
-
-        envelope = handle_pagination(
-            client, "/api/v2/projects/", params, with_meta=True
+        return list_resource(
+            client,
+            "/api/v2/projects/",
+            limit=limit,
+            offset=offset,
+            name=project_name,
+            summary_fields=_PROJECT_SUMMARY_FIELDS if summary_only else None,
         )
-        if summary_only:
-            envelope = summarize_results(envelope, _PROJECT_SUMMARY_FIELDS)
-        return to_json(envelope)
 
 
 @read_tool

@@ -448,7 +448,7 @@ def _revoke_token_at_shutdown(base_url: str, token: str | None, token_id: int) -
             timeout=5,
         )
         logger.debug("Token %s revoke status: %s", token_id, resp.status_code)
-    except Exception as e:  # noqa: BLE001 — best-effort cleanup
+    except Exception as e:  # best-effort cleanup
         logger.debug("Token %s revoke failed (best-effort): %s", token_id, e)
 
 
