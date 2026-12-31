@@ -277,6 +277,8 @@ def launch_job(
     allowed_ids = get_settings().allowed_job_template_ids
     if allowed_ids is not None:
         require_allowed_job_template(template_id, allowed_ids)
+    if verbosity is not None and verbosity not in range(6):
+        raise ValueError("Invalid verbosity. Must be 0-5")
     if extra_vars is not None:
         validate_json_str(extra_vars, "extra_vars")
 
