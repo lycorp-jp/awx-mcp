@@ -514,10 +514,13 @@ def test_launch_verbosity_bounds_and_omission(verbosity):
 
 
 @pytest.mark.parametrize("limit", [0, 2])
+@pytest.mark.parametrize(
+    "tool", [jobs.list_jobs, workflow_jobs.list_workflow_approval_templates]
+)
 @responses.activate
-def test_negative_offset_never_sends_request(limit):
+def test_negative_offset_never_sends_request(tool, limit):
     with pytest.raises(ValueError, match="offset"):
-        jobs.list_jobs(limit=limit, offset=-1)
+        tool(limit=limit, offset=-1)
     assert len(responses.calls) == 0
 
 

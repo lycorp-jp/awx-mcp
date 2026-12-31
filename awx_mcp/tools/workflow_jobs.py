@@ -271,6 +271,10 @@ def list_workflow_approval_templates(
         limit: Maximum number of results to return
         offset: Number of results to skip
     """
+    # This tool applies the offset locally after filtering all nodes.
+    if offset < 0:
+        raise ValueError("offset must be non-negative.")
+
     with get_ansible_client() as client:
         if workflow_template_id is not None:
             endpoint = (
