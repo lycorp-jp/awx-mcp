@@ -23,19 +23,13 @@ def list_organizations(
     users, inventories, or projects that belong to an organization. Returns
     organization records with IDs used by get_organization and create_team.
 
-    Organization name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        organization_name: Optional full or partial organization name, matched
-            case-insensitively.
-        limit: Maximum number of organization results to return
-        offset: Number of organization results to skip
+        organization_name: Case-insensitive partial organization name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}

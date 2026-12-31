@@ -40,19 +40,13 @@ def list_projects(
     workflows. Use returned project_id values with sync_project,
     list_project_playbooks, and create_job_template.
 
-    Project name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        project_name: Optional full or partial project name, matched
-            case-insensitively.
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        project_name: Case-insensitive partial project name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
         summary_only: Keep only IDs, names, status, organization, and SCM details.
     """
     with get_ansible_client() as client:
@@ -71,14 +65,9 @@ def list_projects(
 
 @read_tool
 def get_project(project_id: int) -> str:
-    """Get details for one AWX project.
+    """Inspect SCM settings, organization and update status.
 
-    Use this when you need SCM settings, organization linkage, and update
-    status for a specific project. For project discovery across AWX,
-    use list_projects first.
-
-    Args:
-        project_id: ID of the project (from list_projects response)
+    Find project_id via list_projects.
     """
     with get_ansible_client() as client:
         project = client.request("GET", f"/api/v2/projects/{project_id}/")
@@ -222,9 +211,8 @@ def sync_project(project_id: int) -> str:
 def list_project_playbooks(project_id: int) -> str:
     """List AWX playbooks discovered in a project.
 
-    Use this after sync_project to see playbook filenames currently available
-    for job template configuration. For SCM sync run history, use
-    list_project_updates.
+    Returns a filename array, not a page. After sync_project, use these names
+    for job templates. For SCM sync history use list_project_updates.
 
     Args:
         project_id: ID of the project (from list_projects response)
@@ -252,14 +240,13 @@ def list_project_updates(
     inventory source host-discovery sync history, use list_inventory_updates
     instead.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         project_id: ID of the project (from list_projects response)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
         order_by: Sort field; prefix with "-" for descending
             (e.g. -created, created, -finished, id, status)
     """
@@ -281,8 +268,9 @@ def get_project_update(update_id: int, wait_timeout_seconds: int | None = None) 
     Use this to inspect status, timing, and result metadata for an SCM sync
     run. For inventory source sync runs, use get_inventory_update instead.
     When polling expires while the update is active, the last AWX response
-    includes wait_timed_out=true. An in-flight AWX request uses its normal
-    HTTP timeouts. Polling does not start, cancel, or restart the sync.
+    includes wait_timed_out=true. Resume with the same update_id.
+    An in-flight AWX request uses its normal HTTP timeouts. Polling does not
+    start, cancel, or restart the sync.
 
     Args:
         update_id: ID of the project update (from sync_project or list_project_updates)

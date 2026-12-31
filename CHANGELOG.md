@@ -9,6 +9,8 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 ## [Unreleased]
 
 ### Changed
+- Shorten MCP tool descriptions and clarify launch IDs, workflow node inspection,
+  and pagination exceptions without changing tool schemas or responses.
 - Add optional Job and Workflow Job creation-time filters, Job Template filtering,
   compact list results, failed-event filtering, and bounded stdout with opt-in Event recovery.
 - Document running and installing the shared server and client proxy from PyPI

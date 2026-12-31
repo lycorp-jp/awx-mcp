@@ -40,33 +40,22 @@ def list_jobs(
     created_before: str | None = None,
     summary_only: bool = False,
 ) -> str:
-    """List AWX regular playbook jobs, optionally filtered by status.
+    """List regular playbook runs, newest first.
 
-    Newest first by default (order_by="-created") — without an explicit
-    ordering AWX returns jobs oldest-first, which is rarely what "recent
-    jobs" means.
+    For workflows use list_workflow_jobs, for maintenance list_system_jobs.
 
-    Use this for single playbook executions launched from job templates.
-    For multi-step orchestration runs, use list_workflow_jobs instead.
-    For AWX maintenance runs, use list_system_jobs instead.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        status: Filter by job status
-            (pending, waiting, running, successful, failed, canceled)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
-        order_by: Sort field; prefix with "-" for descending
-            (e.g. -created, created, -finished, id, status)
-        job_template_id: Filter by AWX job template ID.
-        created_after: Return jobs created strictly after this ISO 8601 timestamp
-            with a timezone, e.g. 2026-12-31T09:00:00+09:00.
-        created_before: Return jobs created strictly before this ISO 8601 timestamp
-            with a timezone.
-        summary_only: Keep only IDs, names, status, template ID, and timing fields.
+        limit: Max rows.
+        offset: Rows to skip.
+        status: pending, waiting, running, successful, failed or canceled.
+        order_by: Prefix a field with "-" for descending (e.g. -created).
+        job_template_id: Positive Job Template ID.
+        created_after: Exclusive lower bound, ISO 8601 timestamp with timezone.
+        created_before: Exclusive upper bound, ISO 8601 timestamp with timezone.
+        summary_only: Keep IDs, names, status, template ID and timing fields.
     """
     params: dict[str, Any] = {
         "order_by": order_by,
@@ -92,15 +81,10 @@ def list_jobs(
 
 @read_tool
 def get_job(job_id: int) -> str:
-    """Get details for a single AWX playbook execution job.
+    """Track a playbook run by job_id from list_jobs, launch_job or relaunch_job.
 
-    Use this after launch_job or relaunch_job to track state, timings, and
-    related resources.
-    For workflow run details, use get_workflow_job instead.
-    For system maintenance run details, use get_system_job instead.
-
-    Args:
-        job_id: ID of the job (from list_jobs, launch_job, or relaunch_job response)
+    Includes state, timings and links. For workflows use get_workflow_job, for
+    maintenance get_system_job.
     """
     with get_ansible_client() as client:
         job = client.request("GET", f"/api/v2/jobs/{job_id}/")
@@ -109,15 +93,10 @@ def get_job(job_id: int) -> str:
 
 @write_tool(destructive=True)
 def cancel_job(job_id: int) -> str:
-    """Cancel a running AWX regular playbook job.
+    """Stop a running playbook job.
 
-    WARNING: This stops an in-flight execution and may leave target systems
-    partially changed.
-    Use get_job to confirm the terminal status after cancellation.
-    For workflow-run cancellation, use cancel_workflow_job instead.
-
-    Args:
-        job_id: ID of the job (from list_jobs or launch_job response)
+    Targets may remain partially changed. Use job_id from list_jobs or launch_job.
+    Verify final state with get_job. For workflows use cancel_workflow_job.
     """
     with get_ansible_client() as client:
         response = client.request("POST", f"/api/v2/jobs/{job_id}/cancel/")
@@ -153,21 +132,17 @@ def relaunch_job(job_id: int) -> str:
 def get_job_events(
     job_id: int, limit: int = 20, offset: int = 0, failed_only: bool = False
 ) -> str:
-    """Get event stream records for a specific AWX regular job.
+    """Read task history for a regular job.
 
-    Use this for task-level execution history when status alone is not enough.
-    Pair with get_job_stdout for readable logs and get_job_host_summaries for
-    per-host rollups.
+    Use job_id from list_jobs or launch_job. failed_only filters before paging.
+    For logs use get_job_stdout, for host rollups get_job_host_summaries.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        job_id: ID of the job (from list_jobs or launch_job response)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
-        failed_only: Apply AWX's failed-event filter before pagination.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}
@@ -186,21 +161,15 @@ def get_job_stdout(
     tail_lines: int | None = None,
     fallback_to_events: bool = False,
 ) -> str:
-    """Get stdout logs for a specific AWX regular playbook job.
+    """Read rendered output of a regular playbook job.
 
-    Use this to read rendered execution output after launch_job, relaunch_job,
-    or get_job.
-    Returns stdout content in the requested format for troubleshooting or reporting.
-    For structured event-level detail, use get_job_events.
+    Use job_id from list_jobs or launch_job. For structured events use get_job_events.
 
     Args:
-        job_id: ID of the job (from list_jobs or launch_job response)
-        format: Output format (txt, html, json, ansi, txt_download, ansi_download)
-        tail_lines: Request 1 to 1000 trailing lines directly from AWX.
-            Supported for txt and json formats.
-        fallback_to_events: On an AWX stdout 404, reconstruct partial text from
-            up to 100 recent job events and label its source as job_events.
-            Supported for txt and json formats.
+        format: txt, html, json, ansi, txt_download or ansi_download.
+        tail_lines: Last 1 to 1000 lines from AWX (txt/json only).
+        fallback_to_events: On stdout 404 only, recover partial text from up to
+            100 recent events, labeled job_events (txt/json only).
     """
     valid_formats = ["txt", "html", "json", "ansi", "txt_download", "ansi_download"]
     if format not in valid_formats:
@@ -273,19 +242,17 @@ def _read_stdout_from_events(
 
 @read_tool
 def get_job_host_summaries(job_id: int, limit: int = 20, offset: int = 0) -> str:
-    """Get AWX per-host result summaries for a regular playbook job.
+    """Read per-host successes, changes and failures for a regular job.
 
-    Use this to quickly identify which hosts succeeded, changed, or failed in one run.
-    Pair with get_job_events for task-level detail and get_job_stdout for full logs.
+    Use job_id from list_jobs or launch_job. For tasks use get_job_events, for
+    logs get_job_stdout.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        job_id: ID of the job (from list_jobs or launch_job response)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}

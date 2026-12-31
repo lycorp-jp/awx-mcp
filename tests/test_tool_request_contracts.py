@@ -263,6 +263,34 @@ def test_launch_overrides_reach_awx(tool, path, kwargs, body):
     assert len(responses.calls) == 1
 
 
+@pytest.mark.parametrize(
+    "launch,collection,key,lookup",
+    [
+        (job_templates.launch_job, "job_templates", "job", jobs.get_job),
+        (
+            job_templates.launch_job,
+            "job_templates",
+            "workflow_job",
+            workflow_jobs.get_workflow_job,
+        ),
+        (
+            workflow_templates.launch_workflow,
+            "workflow_job_templates",
+            "workflow_job",
+            workflow_jobs.get_workflow_job,
+        ),
+    ],
+)
+@responses.activate
+def test_launch_result_key_supplies_job_id(launch, collection, key, lookup):
+    responses.post(f"{BASE}/api/v2/{collection}/17/launch/", json={key: 23})
+    responses.get(f"{BASE}/api/v2/{key}s/23/", json={"status": "running"})
+
+    result = json.loads(launch(template_id=17))
+    assert result == {key: 23}
+    assert json.loads(lookup(job_id=result[key])) == {"status": "running"}
+
+
 @pytest.mark.parametrize("limit", ["", "web*"])
 @responses.activate
 def test_ad_hoc_command_builds_validated_request(limit):

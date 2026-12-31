@@ -35,18 +35,13 @@ def list_job_templates(
     Use this to discover templates that launch one playbook run via launch_job.
     For multi-step orchestration definitions, use list_workflow_templates instead.
 
-    Job template name searches are performed server-side using AWX's
-    case-insensitive partial-name filter.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        template_name: Optional full or partial job template name, matched
-            case-insensitively.
-        limit: Maximum number of results to return.
-        offset: Number of results to skip.
+        template_name: Case-insensitive partial job template name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
         summary_only: Keep only IDs, names, job type, inventory, project, and playbook.
     """
     with get_ansible_client() as client:
@@ -62,13 +57,9 @@ def list_job_templates(
 
 @read_tool
 def get_job_template(template_id: int) -> str:
-    """Get details for a specific AWX job template.
+    """Inspect playbook, inventory and launch settings before launch_job.
 
-    Use this to inspect playbook, inventory, and launch configuration before launch_job.
-    For workflow template details, use get_workflow_template instead.
-
-    Args:
-        template_id: ID of the job template (from list_job_templates)
+    Find template_id via list_job_templates. For workflows use get_workflow_template.
     """
     with get_ansible_client() as client:
         template = client.request("GET", f"/api/v2/job_templates/{template_id}/")
@@ -265,11 +256,10 @@ def launch_job(
 ) -> str:
     """Launch a single AWX playbook execution from a job template.
 
-    Starts an asynchronous run and returns a job object with a job_id for tracking.
-    Track progress with get_job and fetch logs with get_job_stdout.
-    For multi-step orchestration, use launch_workflow; for maintenance tasks,
-    use launch_system_job.
-    A server-configured Job Template allowlist may restrict this operation.
+    Starts asynchronously. Pass job to get_job(job_id) and get_job_stdout,
+    or workflow_job to get_workflow_job(job_id) if AWX starts a workflow.
+    Check ignored_fields for unapplied overrides. A template allowlist may apply.
+    For workflows use launch_workflow, for maintenance launch_system_job.
 
     Args:
         template_id: ID of the job template
@@ -424,15 +414,14 @@ def list_template_credentials(
     Returns credential IDs for disassociate_credential_from_template when
     cleanup is needed.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         template_id: ID of the job template
             (from list_job_templates or get_job_template)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params = {"limit": limit, "offset": offset}

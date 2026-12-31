@@ -31,19 +31,13 @@ def list_credentials(
     credential_id values with get_credential, create_project, and
     create_inventory_source.
 
-    Credential name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        credential_name: Optional full or partial credential name, matched
-            case-insensitively.
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        credential_name: Case-insensitive partial credential name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}
@@ -59,14 +53,9 @@ def list_credentials(
 
 @read_tool
 def get_credential(credential_id: int) -> str:
-    """Get details for one AWX credential.
+    """Inspect credential metadata and input structure before assignment or updates.
 
-    Use this when you need credential metadata and input structure before
-    assigning or updating it in other AWX resources. For credential discovery,
-    use list_credentials first.
-
-    Args:
-        credential_id: ID of the credential (from list_credentials response)
+    Find credential_id via list_credentials.
     """
     with get_ansible_client() as client:
         credential = client.request("GET", f"/api/v2/credentials/{credential_id}/")
@@ -84,19 +73,13 @@ def list_credential_types(
     Returns available credential schemas such as machine, SCM, cloud, and
     vault types. Use returned credential_type_id values with create_credential.
 
-    Credential type name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        type_name: Optional full or partial credential type name, matched
-            case-insensitively.
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        type_name: Case-insensitive partial credential type name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}

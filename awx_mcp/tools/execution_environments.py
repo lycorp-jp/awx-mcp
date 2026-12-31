@@ -23,19 +23,13 @@ def list_execution_environments(
     Returns execution environment IDs and image metadata for chaining into
     get_execution_environment, update_execution_environment, or templates.
 
-    Execution environment name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        environment_name: Optional full or partial execution environment name,
-            matched case-insensitively.
-        limit: Maximum number of execution environment results to return
-        offset: Number of execution environment results to skip
+        environment_name: Case-insensitive partial name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}
