@@ -967,7 +967,7 @@ def test_create_project_manual_scm_type_does_not_require_url(fake_client):
     method, endpoint = fake_client.request.call_args.args
     assert (method, endpoint) == ("POST", "/api/v2/projects/")
     body = fake_client.request.call_args.kwargs["data"]
-    assert body["scm_type"] == "manual"
+    assert body["scm_type"] == ""
     assert "scm_url" not in body
 
 

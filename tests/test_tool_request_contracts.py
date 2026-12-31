@@ -466,3 +466,26 @@ def test_approval_templates_are_scoped_to_the_requested_workflow():
     )
     assert result["returned"] == 1
     assert len(responses.calls) == 1
+
+
+@pytest.mark.parametrize("scm_type", ["manual", ""])
+@responses.activate
+def test_manual_project_uses_empty_scm_type_without_url(scm_type):
+    project = {"id": 17, "scm_type": ""}
+    responses.post(
+        BASE + "/api/v2/projects/",
+        json=project,
+        match=[
+            matchers.json_params_matcher(
+                {"name": "demo", "organization": 1, "scm_type": "", "description": ""}
+            )
+        ],
+    )
+    responses.patch(
+        BASE + "/api/v2/projects/17/",
+        json=project,
+        match=[matchers.json_params_matcher({"scm_type": ""})],
+    )
+    assert json.loads(projects.create_project("demo", 1, scm_type)) == project
+    assert json.loads(projects.update_project(17, scm_type=scm_type)) == project
+    assert len(responses.calls) == 2
