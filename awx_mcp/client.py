@@ -80,7 +80,7 @@ _RETRY_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 def _build_retry_adapter() -> HTTPAdapter:
-    """Configure urllib3 Retry: 3 retries, exponential backoff with jitter,
+    """Configure urllib3 Retry: 3 retries, exponential backoff,
     honor Retry-After, only on safe methods."""
     retry = Retry(
         total=3,

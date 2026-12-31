@@ -9,8 +9,12 @@ Requires Python >= 3.10 and [uv](https://github.com/astral-sh/uv).
 ```bash
 git clone https://github.com/lycorp-jp/awx-mcp.git
 cd awx-mcp
-uv sync --dev
+uv sync --locked --dev --python 3.12
 ```
+
+The example uses Python 3.12 from the CI matrix. If a newer interpreter
+cannot build a locked native dependency, run the sync command above to
+select the same interpreter as the example.
 
 Run tests:
 
@@ -51,7 +55,7 @@ uv run ruff format --check .
 
 ### Local pre-commit hooks
 
-After `uv sync --dev`, install the repository hooks and run them once:
+After `uv sync --locked --dev --python 3.12`, install the repository hooks and run them once:
 
 ```bash
 uvx pre-commit install
