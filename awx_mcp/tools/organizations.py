@@ -6,9 +6,10 @@ Ansible MCP Server - Organization Management Tools
 
 from typing import Any
 
-from ..client import get_ansible_client, handle_pagination
+from ..client import get_ansible_client
 from ..server import read_tool, write_tool
 from ..utils import to_json
+from ._helpers import list_resource
 
 
 @read_tool
@@ -38,15 +39,13 @@ def list_organizations(
         offset: Number of organization results to skip
     """
     with get_ansible_client() as client:
-        params: dict[str, Any] = {"limit": limit, "offset": offset}
-
-        if organization_name and organization_name.strip():
-            params["name__icontains"] = organization_name.strip()
-
-        envelope = handle_pagination(
-            client, "/api/v2/organizations/", params, with_meta=True
+        return list_resource(
+            client,
+            "/api/v2/organizations/",
+            limit=limit,
+            offset=offset,
+            name=organization_name,
         )
-        return to_json(envelope)
 
 
 @read_tool

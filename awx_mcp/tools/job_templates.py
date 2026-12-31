@@ -11,7 +11,7 @@ from typing import Any
 from ..client import get_ansible_client, handle_pagination
 from ..server import read_tool, write_tool
 from ..utils import OptionalJsonText, parse_json_str, to_json, validate_json_str
-from ._helpers import list_resource
+from ._helpers import drop_none, list_resource
 
 _TEMPLATE_SUMMARY_FIELDS = (
     "id",
@@ -195,35 +195,22 @@ def update_job_template(
         validate_json_str(extra_vars, "extra_vars")
 
     with get_ansible_client() as client:
-        data: dict[str, Any] = {}
-        if name is not None:
-            data["name"] = name
-        if inventory_id is not None:
-            data["inventory"] = inventory_id
-        if project_id is not None:
-            data["project"] = project_id
-        if playbook is not None:
-            data["playbook"] = playbook
-        if description is not None:
-            data["description"] = description
-        if extra_vars is not None:
-            data["extra_vars"] = extra_vars
-        if job_type is not None:
-            data["job_type"] = job_type
-        if verbosity is not None:
-            data["verbosity"] = verbosity
-        if limit is not None:
-            data["limit"] = limit
-        if forks is not None:
-            data["forks"] = forks
-        if become_enabled is not None:
-            data["become_enabled"] = become_enabled
-        if diff_mode is not None:
-            data["diff_mode"] = diff_mode
-        if allow_simultaneous is not None:
-            data["allow_simultaneous"] = allow_simultaneous
-        if timeout is not None:
-            data["timeout"] = timeout
+        data = drop_none(
+            name=name,
+            inventory=inventory_id,
+            project=project_id,
+            playbook=playbook,
+            description=description,
+            extra_vars=extra_vars,
+            job_type=job_type,
+            verbosity=verbosity,
+            limit=limit,
+            forks=forks,
+            become_enabled=become_enabled,
+            diff_mode=diff_mode,
+            allow_simultaneous=allow_simultaneous,
+            timeout=timeout,
+        )
 
         response = client.request(
             "PATCH", f"/api/v2/job_templates/{template_id}/", data=data
