@@ -11,6 +11,16 @@ from typing import Any
 from ..client import get_ansible_client, handle_pagination
 from ..server import read_tool, write_tool
 from ..utils import OptionalJsonText, parse_json_str, to_json, validate_json_str
+from ._helpers import list_resource
+
+_TEMPLATE_SUMMARY_FIELDS = (
+    "id",
+    "name",
+    "job_type",
+    "inventory",
+    "project",
+    "playbook",
+)
 
 
 @read_tool
@@ -18,6 +28,7 @@ def list_job_templates(
     template_name: str | None = None,
     limit: int = 20,
     offset: int = 0,
+    summary_only: bool = False,
 ) -> str:
     """List AWX job templates for single playbook executions.
 
@@ -36,17 +47,17 @@ def list_job_templates(
             case-insensitively.
         limit: Maximum number of results to return.
         offset: Number of results to skip.
+        summary_only: Keep only IDs, names, job type, inventory, project, and playbook.
     """
     with get_ansible_client() as client:
-        params: dict[str, Any] = {"limit": limit, "offset": offset}
-
-        if template_name and template_name.strip():
-            params["name__icontains"] = template_name.strip()
-
-        templates = handle_pagination(
-            client, "/api/v2/job_templates/", params, with_meta=True
+        return list_resource(
+            client,
+            "/api/v2/job_templates/",
+            limit=limit,
+            offset=offset,
+            name=template_name,
+            summary_fields=_TEMPLATE_SUMMARY_FIELDS if summary_only else None,
         )
-        return to_json(templates)
 
 
 @read_tool
@@ -258,6 +269,7 @@ def launch_job(
     Track progress with get_job and fetch logs with get_job_stdout.
     For multi-step orchestration, use launch_workflow; for maintenance tasks,
     use launch_system_job.
+    A server-configured Job Template allowlist may restrict this operation.
 
     Args:
         template_id: ID of the job template
@@ -272,6 +284,12 @@ def launch_job(
         scm_branch: Override SCM branch for the project
         diff_mode: Override diff mode setting
     """
+    from ..settings import get_settings
+    from ._helpers import require_allowed_job_template
+
+    allowed_ids = get_settings().allowed_job_template_ids
+    if allowed_ids is not None:
+        require_allowed_job_template(template_id, allowed_ids)
     if extra_vars is not None:
         validate_json_str(extra_vars, "extra_vars")
 

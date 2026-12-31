@@ -184,6 +184,11 @@ def test_runbooks_have_actionable_arguments_and_perform_no_awx_io():
                 assert f"{argument}={value}" in text
                 assert "confirm" in text.lower() and "write" in text.lower()
                 assert "offset" in text
+                if name == "failed_job_triage":
+                    assert "tail_lines=100" in text
+                    assert "fallback_to_events=True" in text
+                    assert "failed_only=True" in text
+                    assert "without failed_only" in text
             with pytest.raises(MCPError):
                 await session.get_prompt("failed_job_triage", {})
             with pytest.raises(MCPError, match="integer"):
