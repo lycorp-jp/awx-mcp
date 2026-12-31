@@ -193,8 +193,7 @@ jobs:
     if: >-
       !cancelled() && github.repository == 'lycorp-jp/awx-mcp' &&
       ((github.event_name == 'push' && needs.build.result == 'success' &&
-        needs.github-release.result == 'success' &&
-        needs.build.outputs.publish_oci == 'false') ||
+        needs.github-release.result == 'success') ||
        (github.event_name == 'workflow_dispatch' &&
         needs.restore-pypi-assets.result == 'success'))
     runs-on: ubuntu-latest
