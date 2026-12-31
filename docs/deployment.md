@@ -127,72 +127,7 @@ Give each central server a separate name in the MCP client configuration. The fo
 
 ## Central deployment examples
 
-These examples keep the listener behind a TLS reverse proxy that forwards `/mcp` and preserves each caller’s `Authorization` header. Protect and restrict the proxy-to-server path as well. Use the appropriate CA bundle for private certificates.
-
-### Docker Compose
-
-Save this as `compose.yaml` at the source root and run `docker compose up -d --build`. A reverse proxy on the same host can reach port 8000 over loopback.
-
-```yaml
-services:
-  awx-mcp:
-    build: .
-    environment:
-      ANSIBLE_BASE_URL: https://awx.example.com/
-      AWX_MCP_READ_ONLY: "true"
-    ports:
-      - "127.0.0.1:8000:8000"
-```
-
-### Kubernetes
-
-Build the repository’s `Dockerfile` and push the image to a registry accessible to your cluster. Replace the image and AWX URL before applying the manifest. Expose the ClusterIP Service only to the trusted TLS proxy. The TCP readiness probe checks the listener. Run the connection check separately from a client to verify AWX access.
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: awx-mcp
-spec:
-  replicas: 2
-  selector:
-    matchLabels:
-      app: awx-mcp
-  template:
-    metadata:
-      labels:
-        app: awx-mcp
-    spec:
-      containers:
-        - name: awx-mcp
-          image: registry.example.com/awx-mcp:your-version
-          env:
-            - name: ANSIBLE_BASE_URL
-              value: https://awx.example.com/
-            - name: AWX_MCP_READ_ONLY
-              value: "true"
-            - name: AWX_MCP_STATELESS_HTTP
-              value: "true"
-          ports:
-            - name: mcp
-              containerPort: 8000
-          readinessProbe:
-            tcpSocket:
-              port: mcp
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: awx-mcp
-spec:
-  type: ClusterIP
-  selector:
-    app: awx-mcp
-  ports:
-    - name: mcp
-      port: 8000
-      targetPort: mcp
-```
+This example keeps the listener behind a TLS reverse proxy that forwards `/mcp` and preserves each caller’s `Authorization` header. Protect and restrict the proxy-to-server path as well. Use the appropriate CA bundle for private certificates.
 
 ### systemd
 

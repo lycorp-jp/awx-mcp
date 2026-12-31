@@ -8,6 +8,11 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 
 ## [Unreleased]
 
+### Changed
+- Register newly verified PyPI releases in the MCP Registry for local stdio use.
+  PyPI remains the sole channel for installable distributions.
+- Document server setup using Python packages and systemd.
+
 ## [1.2.0] - 2026-12-31
 
 ### Changed
@@ -32,8 +37,7 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 ### CI and release
 - Consolidate lint and DCO jobs into CI, check documentation parity once per
   matrix and cancel superseded runs for the same pull request.
-- Publish the verified Python distributions to PyPI alongside the GitHub
-  Release assets, OCI image and MCP Registry entry.
+- Publish the verified Python distributions to PyPI.
 
 ## [1.1.0] - 2026-12-31
 
@@ -50,8 +54,7 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
   filtered by enabled toolsets. Local and central startup register them explicitly,
   and the authenticated proxy relays resources and prompts with pagination and
   content metadata preserved.
-- Release preparation and manifest checks for the GitHub Container Registry
-  and MCP Registry.
+- Release preparation and distribution metadata checks.
 - Explicit `--stdio` and `--version` CLI options.
 - `--toolsets` / `AWX_MCP_TOOLSETS` selection and a `--read-only` CLI flag for
   local and central servers. Proxy mode rejects toolset subsets rather than
@@ -102,11 +105,6 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
   Tighten-only (advisory self-restriction), never loosens server policy.
 - Usage records gained `auth_mode`; the `transport` field now reports
   `stdio` / `streamable-http` / `sse` / `proxy`.
-- Dockerfile hardening: the container now runs as a non-root user (uid 10001),
-  ships a `HEALTHCHECK` probing the streamable-http endpoint (any HTTP response
-  counts as healthy; stdio-mode containers show unhealthy — the image is
-  `--serve`-focused), and pins the `uv` base image to a versioned digest
-  instead of `:latest`.
 - CI and release tests require 100% statement coverage of `awx_mcp/`, including
   isolated Python subprocesses. CI retains combined XML/JSON execution records
   per Python version for 14 days. Coverage instrumentation remains dev-only.

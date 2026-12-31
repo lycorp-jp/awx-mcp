@@ -4,11 +4,6 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      publish_existing_pypi_release:
-        description: Publish the existing v1.1.0 release files to PyPI
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -21,12 +16,10 @@ jobs:
   build:
     if: >-
       github.repository == 'lycorp-jp/awx-mcp' &&
-      (github.ref_type == 'tag' || github.ref == 'refs/heads/main') &&
-      !inputs.publish_existing_pypi_release
+      (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.release.outputs.version }}
-      publish_oci: ${{ steps.release.outputs.publish_oci }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,7 +29,7 @@ jobs:
         with:
           version: "0.13.5"
       - run: uv sync --locked --dev --python 3.12
-      - name: Validate the release and choose channels
+      - name: Validate the release
         id: release
         shell: bash
         run: |
@@ -46,23 +39,16 @@ jobs:
           else
             tag="v$(uv version --locked --short)"
           fi
-          publish_oci=true
-          options=()
-          # The first PyPI release publishes Python distributions only.
-          if [[ "$tag" == v1.1.0 ]]; then
-            publish_oci=false
-            options+=(--python-only)
-          fi
           uv run --locked python scripts/prepare_release.py "$tag" \
-            --repository "$GITHUB_REPOSITORY" --output-dir "$RUNNER_TEMP/awx-release" \
-            "${options[@]}"
+            --repository "$GITHUB_REPOSITORY" --output-dir "$RUNNER_TEMP/awx-release"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
-          echo "publish_oci=$publish_oci" >> "$GITHUB_OUTPUT"
-      - name: Validate the OCI Registry schema
-        if: steps.release.outputs.publish_oci == 'true'
+      - name: Validate the MCP Registry manifest schema
         run: |
-          curl --fail --silent --show-error --location https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json --output "$RUNNER_TEMP/server.schema.json"
-          uv run --with jsonschema==4.26.0 python -m jsonschema --instance "$RUNNER_TEMP/awx-release/server.json" "$RUNNER_TEMP/server.schema.json"
+          curl --fail --silent --show-error --location \
+            https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json \
+            --output "$RUNNER_TEMP/server.schema.json"
+          uv run --locked python -m jsonschema \
+            --instance "$RUNNER_TEMP/awx-release/server.json" "$RUNNER_TEMP/server.schema.json"
       - name: Check documentation and run tests
         run: |
           uv run --locked python scripts/check_doc_parity.py
@@ -85,117 +71,9 @@ jobs:
           if-no-files-found: error
           path: ${{ runner.temp }}/awx-release/
 
-  image:
-    needs: build
-    if: github.repository == 'lycorp-jp/awx-mcp' && github.event_name == 'push' && needs.build.outputs.publish_oci == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          load: true
-          push: false
-          tags: awx-mcp:smoke
-          build-args: VERSION=${{ needs.build.outputs.version }}
-      - run: docker run --rm awx-mcp:smoke --version
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          push: true
-          platforms: linux/amd64,linux/arm64
-          build-args: VERSION=${{ needs.build.outputs.version }}
-          tags: |
-            ghcr.io/lycorp-jp/awx-mcp:${{ needs.build.outputs.version }}
-            ghcr.io/lycorp-jp/awx-mcp:latest
-          provenance: mode=max
-          sbom: true
-
-  github-release:
-    needs: [build, image]
-    if: >-
-      !cancelled() && github.repository == 'lycorp-jp/awx-mcp' &&
-      github.event_name == 'push' && needs.build.result == 'success' &&
-      (needs.image.result == 'success' ||
-        (needs.image.result == 'skipped' && needs.build.outputs.publish_oci == 'false'))
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: release-files
-      - uses: softprops/action-gh-release@v3
-        with:
-          body_path: release-notes.md
-          files: |
-            dist/*.whl
-            dist/*.tar.gz
-            ${{ needs.build.outputs.publish_oci == 'true' && 'server.json' || '' }}
-          fail_on_unmatched_files: true
-
-  restore-pypi-assets:
-    if: >-
-      github.repository == 'lycorp-jp/awx-mcp' &&
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' && inputs.publish_existing_pypi_release
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      version: ${{ steps.release.outputs.version }}
-    steps:
-      - name: Verify the published files against the original build
-        id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          version=1.1.0
-          tag="v$version"
-          commit="$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)"
-          source_run="$(gh run list --workflow release.yml --event push \
-            --commit "$commit" --status completed --limit 15 --json databaseId,headBranch \
-            --jq 'map(select(.headBranch == "v1.1.0"))[0].databaseId // empty')"
-          test -n "$source_run"
-          outcomes="$(gh run view "$source_run" --json jobs \
-            --jq '[.jobs[] | select(.name == "build" or .name == "github-release") | .conclusion] | sort | join(" ")')"
-          test "$outcomes" = "success success"
-
-          bundle="$RUNNER_TEMP/awx-release"
-          published="$RUNNER_TEMP/published-release"
-          gh run download "$source_run" --name release-files --dir "$bundle"
-          for name in "awx_mcp-$version-py3-none-any.whl" "awx_mcp-$version.tar.gz"; do
-            gh release download "$tag" --pattern "$name" --dir "$published"
-            cmp "$bundle/dist/$name" "$published/$name"
-          done
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-files
-          if-no-files-found: error
-          path: ${{ runner.temp }}/awx-release/
-
   pypi:
-    needs: [build, github-release, restore-pypi-assets]
-    if: >-
-      !cancelled() && github.repository == 'lycorp-jp/awx-mcp' &&
-      ((github.event_name == 'push' && needs.build.result == 'success' &&
-        needs.github-release.result == 'success') ||
-       (github.event_name == 'workflow_dispatch' &&
-        needs.restore-pypi-assets.result == 'success'))
+    needs: build
+    if: github.repository == 'lycorp-jp/awx-mcp' && github.event_name == 'push'
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -217,8 +95,7 @@ jobs:
           --check-url https://pypi.org/simple/ dist/*.whl dist/*.tar.gz
 
   verify-pypi:
-    needs: [build, pypi, restore-pypi-assets]
-    if: ${{ !cancelled() && needs.pypi.result == 'success' }}
+    needs: [build, pypi]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -230,7 +107,7 @@ jobs:
           enable-cache: false
       - name: Compare published files and verify a fresh installation
         env:
-          RELEASE_VERSION: ${{ needs.build.outputs.version || needs.restore-pypi-assets.outputs.version }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
         shell: bash
         run: |
           metadata="$RUNNER_TEMP/pypi-release.json"
@@ -242,19 +119,42 @@ jobs:
               '.urls[] | select(.filename == $name) | .digests.sha256' "$metadata")"
             digest="$(sha256sum "$package")"
             test "${digest%% *}" = "$expected"
+            url="$(jq -er --arg name "$name" \
+              '.urls[] | select(.filename == $name and .yanked == false) | .url' "$metadata")"
             curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
-              --max-time 20 --output "$RUNNER_TEMP/$name" \
-              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$RELEASE_VERSION/$name"
+              --max-time 20 --output "$RUNNER_TEMP/$name" "$url"
             cmp "$package" "$RUNNER_TEMP/$name"
           done
-          installed="$(uvx --no-config --isolated --no-cache --python 3.12 \
-            --default-index https://pypi.org/simple/ --from "awx-mcp==$RELEASE_VERSION" \
-            awx-mcp --version)"
-          test "$installed" = "awx-mcp $RELEASE_VERSION"
+          # PyPI's Simple API can lag the version JSON after a successful upload.
+          for delay in 0 5 10 20 40 60 60; do
+            sleep "$delay"
+            if installed="$(uvx --no-config --isolated --no-cache --python 3.12 \
+              --default-index https://pypi.org/simple/ --from "awx-mcp==$RELEASE_VERSION" \
+              awx-mcp --version)" && [[ "$installed" == "awx-mcp $RELEASE_VERSION" ]]; then
+              echo "Verified $installed from PyPI."
+              exit 0
+            fi
+          done
+          echo "::error::Fresh PyPI installation did not report awx-mcp $RELEASE_VERSION."
+          exit 1
+
+  github-release:
+    needs: verify-pypi
+    if: github.repository == 'lycorp-jp/awx-mcp' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+      - uses: softprops/action-gh-release@v3
+        with:
+          body_path: release-notes.md
 
   mcp-registry:
-    needs: [build, image, github-release]
-    if: github.repository == 'lycorp-jp/awx-mcp' && github.event_name == 'push' && needs.build.outputs.publish_oci == 'true'
+    needs: verify-pypi
+    if: github.repository == 'lycorp-jp/awx-mcp' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -269,9 +169,9 @@ jobs:
           cache: false
       - name: Build pinned official publisher from checksum-verified Go module
         run: go install github.com/modelcontextprotocol/registry/cmd/publisher@v1.8.1
-      - name: Validate manifest with the Registry API
+      - name: Validate the PyPI MCP Registry manifest
         run: publisher validate server.json
       - name: Authenticate using GitHub OIDC
         run: publisher login github-oidc
-      - name: Publish the already validated OCI manifest
+      - name: Register the verified PyPI package
         run: publisher publish server.json

@@ -86,6 +86,9 @@ def test_explicit_mode_conflicts_are_usage_errors(args, remote_url):
 
 
 def release_fixture(tmp_path, version="1.0.0"):
+    (tmp_path / "README.md").write_text(
+        "# AWX MCP Server\n\n<!-- mcp-name: io.github.lycorp-jp/awx-mcp -->\n"
+    )
     (tmp_path / "pyproject.toml").write_text(
         f'[project]\nname = "awx-mcp"\nversion = "{version}"\n'
     )
@@ -95,26 +98,10 @@ def release_fixture(tmp_path, version="1.0.0"):
         "## [24.6.1] - 2026-05-15\n\n- Historical release.\n\n"
         "[Unreleased]: https://example.com/compare\n"
     )
-    manifest = {
-        "name": "io.github.lycorp-jp/awx-mcp",
-        "version": version,
-        "repository": {
-            "source": "github",
-            "url": "https://github.com/lycorp-jp/awx-mcp",
-        },
-        "packages": [
-            {
-                "registryType": "oci",
-                "identifier": f"ghcr.io/lycorp-jp/awx-mcp:{version}",
-                "transport": {"type": "stdio"},
-            }
-        ],
-    }
-    (tmp_path / "server.json").write_text(json.dumps(manifest))
     return tmp_path
 
 
-def prepare(root, tag="v1.0.0", repository="lycorp-jp/awx-mcp", *, python_only=False):
+def prepare(root, tag="v1.0.0", repository="lycorp-jp/awx-mcp"):
     return subprocess.run(
         [
             sys.executable,
@@ -126,7 +113,6 @@ def prepare(root, tag="v1.0.0", repository="lycorp-jp/awx-mcp", *, python_only=F
             repository,
             "--output-dir",
             str(root / "output"),
-            *(["--python-only"] if python_only else []),
         ],
         text=True,
         capture_output=True,
@@ -143,22 +129,40 @@ def test_prepare_semver_release_and_extract_only_its_notes(tmp_path, version):
     assert "Release improvements." in notes
     assert "Historical release." not in notes
     assert "example.com/compare" not in notes
-    assert json.loads((root / "output/server.json").read_text())["version"] == version
+    assert sorted(path.name for path in (root / "output").iterdir()) == [
+        "release-notes.md",
+        "server.json",
+    ]
+    manifest = json.loads((root / "output/server.json").read_text())
+    assert manifest["name"] == "io.github.lycorp-jp/awx-mcp"
+    assert manifest["version"] == version
+    assert "remotes" not in manifest
+    (package,) = manifest["packages"]
+    assert package["registryType"] == "pypi"
+    assert package["identifier"] == "awx-mcp"
+    assert package["version"] == version
+    assert package["transport"] == {"type": "stdio"}
+    assert {
+        variable["name"]
+        for variable in package["environmentVariables"]
+        if variable.get("isSecret")
+    } == {"ANSIBLE_TOKEN"}
 
 
-def test_prepare_python_release_exports_only_release_notes(tmp_path):
-    root = release_fixture(tmp_path, "1.1.0")
-    (root / "server.json").unlink()
-    result = prepare(root, "v1.1.0", python_only=True)
-    assert result.returncode == 0, result.stderr
-    output = root / "output"
-    assert sorted(path.name for path in output.iterdir()) == ["release-notes.md"]
-    assert (output / "release-notes.md").read_text().startswith("## [1.1.0]")
+def test_prepare_checks_pypi_readme_namespace_before_writing_output(tmp_path):
+    root = release_fixture(tmp_path)
+    (root / "README.md").write_text(
+        "# AWX MCP Server\n\n<!-- mcp-name: io.github.argon-kr/awx-mcp -->\n"
+    )
+    result = prepare(root)
+    assert result.returncode == 1
+    assert "mcp-name: io.github.lycorp-jp/awx-mcp" in result.stderr
+    assert not (root / "output").exists()
 
 
 def test_prepare_python_release_checks_repository(tmp_path):
     root = release_fixture(tmp_path, "1.1.0")
-    result = prepare(root, "v1.1.0", "argon-kr/awx-mcp", python_only=True)
+    result = prepare(root, "v1.1.0", "argon-kr/awx-mcp")
     assert result.returncode == 1
     assert "restricted to lycorp-jp/awx-mcp" in result.stderr
     assert not (root / "output").exists()
@@ -168,7 +172,7 @@ def test_prepare_python_release_checks_distribution_name(tmp_path):
     root = release_fixture(tmp_path, "1.1.0")
     project = root / "pyproject.toml"
     project.write_text(project.read_text().replace('"awx-mcp"', '"another-project"'))
-    result = prepare(root, "v1.1.0", python_only=True)
+    result = prepare(root, "v1.1.0")
     assert result.returncode == 1
     assert "The PyPI distribution name must be awx-mcp." in result.stderr
     assert not (root / "output").exists()
@@ -186,20 +190,13 @@ def test_prepare_rejects_non_stable_semver_before_writing_output(tmp_path, tag):
     assert not (root / "output").exists()
 
 
-@pytest.mark.parametrize("mismatch", ["tag", "manifest", "image", "unreleased", "fork"])
+@pytest.mark.parametrize("mismatch", ["tag", "unreleased", "fork"])
 def test_prepare_rejects_release_mismatch_before_writing_output(tmp_path, mismatch):
     root = release_fixture(tmp_path)
     tag = "v1.0.0"
     repository = "lycorp-jp/awx-mcp"
     if mismatch == "tag":
         tag = "v1.0.1"
-    elif mismatch in ("manifest", "image"):
-        manifest = json.loads((root / "server.json").read_text())
-        if mismatch == "manifest":
-            manifest["version"] = "24.6.1"
-        else:
-            manifest["packages"][0]["identifier"] = "ghcr.io/lycorp-jp/awx-mcp:latest"
-        (root / "server.json").write_text(json.dumps(manifest))
     elif mismatch == "unreleased":
         changelog = (root / "CHANGELOG.md").read_text()
         (root / "CHANGELOG.md").write_text(
