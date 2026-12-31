@@ -15,6 +15,16 @@ from ..client import (
 )
 from ..server import read_tool, write_tool
 from ..utils import to_json
+from ._helpers import summarize_results
+
+_PROJECT_SUMMARY_FIELDS = (
+    "id",
+    "name",
+    "status",
+    "organization",
+    "scm_type",
+    "scm_revision",
+)
 
 
 @read_tool
@@ -22,6 +32,7 @@ def list_projects(
     project_name: str | None = None,
     limit: int = 20,
     offset: int = 0,
+    summary_only: bool = False,
 ) -> str:
     """List AWX projects.
 
@@ -42,6 +53,7 @@ def list_projects(
             case-insensitively.
         limit: Maximum number of results to return
         offset: Number of results to skip
+        summary_only: Keep only IDs, names, status, organization, and SCM details.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}
@@ -52,6 +64,8 @@ def list_projects(
         envelope = handle_pagination(
             client, "/api/v2/projects/", params, with_meta=True
         )
+        if summary_only:
+            envelope = summarize_results(envelope, _PROJECT_SUMMARY_FIELDS)
         return to_json(envelope)
 
 

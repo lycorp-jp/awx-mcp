@@ -328,7 +328,7 @@ Job 실행 예시에는 쓰기 모드와 해당 Job Template의 Execute 권한�
 
 ```text
 ### 예시 1
-Job 42의 상태와 최근 이벤트 5개를 보여줘.
+Job 42의 상태와 처음 실패한 이벤트 5개, stdout 마지막 30줄을 보여줘. stdout에서 404가 오면 Job Event에서 출력을 가져오고 일부 로그임을 표시해줘.
 
 ### 예시 2
 내게 실행 권한이 있는 Daily Inventory Check Job Template을 찾아서 입력값을 보여줘. 내가 확인하면 실행하고 Job ID를 알려줘.
