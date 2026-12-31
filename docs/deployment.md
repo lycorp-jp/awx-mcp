@@ -104,6 +104,47 @@ For the sse transport (`awx-mcp --serve --sse`), use `"type": "sse"` and the `/s
 
 > **Security (IMPORTANT):** In `--serve` mode each request is authenticated by the caller's own AWX token, and AWX RBAC applies per user. Because that token travels in a request header, protect the transport: enable in-process TLS (`AWX_MCP_TLS_ENABLE`) or front the server with an authenticating TLS reverse proxy, and restrict port access with a firewall. The server binds to `127.0.0.1` by default and logs a warning on a non-local bind without TLS.
 
+## AWX role presets
+
+Select `--preset normal`, `--preset auditor`, or `--preset administrator` on the
+local stdio server or the central `--serve` server. A preset defaults to
+`--access read`. The `--access write` mode includes the preset's reads and writes.
+`--access` alone selects `normal`. Use `AWX_MCP_PRESET` and `AWX_MCP_ACCESS` for the
+same settings through the environment. Without either setting, the regular
+toolset and read-only settings determine the catalog.
+
+| Preset | Read | Write | Scope |
+|--------|------|-------|-------|
+| `normal` | 30 | 36 | Job, workflow and template reads, inventory and project lookups, schedules and version. Write access adds job and workflow launch, cancel and relaunch. |
+| `auditor` | 69 | unavailable | Audit and other reviewed reads. AWX requires a system auditor or system administrator account. |
+| `administrator` | 69 | 141 | Reviewed reads and writes. AWX requires a system administrator account. The credential-management opt-in can add four tools in write mode. |
+
+The allowlists cover routes and methods reviewed in AWX 24.6.1. AWX still
+enforces token scope and object permissions. For example, a normal user needs
+Execute on the job template to launch it, and a relaunch may also depend on
+access to its launch-time inputs. The MCP server verifies privileged presets
+against `/api/v2/me/` when listing or invoking capabilities. Toolset selections
+and server read-only mode narrow the selected preset. A proxy inherits the
+central server's preset. Configure separate central endpoints to offer a choice
+of presets to remote clients.
+
+### Custom tool selection
+
+Choose exact tool names from the normal preset. Read is the default, and
+`--access write` enables selected write tools within the caller's AWX permissions.
+The central server's tool and access limits still apply when using the proxy.
+
+```bash
+awx-mcp --preset custom --tools list_jobs,get_job_stdout
+awx-mcp --remote https://awx-mcp.example.com/mcp --preset custom --tools list_jobs,get_job_stdout
+```
+
+Use `AWX_MCP_TOOLS` instead of `--tools` to configure the comma-separated list
+through the environment. A custom proxy exposes only its selected tools.
+
+- AWX permission dispatch and role-specific access checks. <https://github.com/ansible/awx/blob/24.6.1/awx/api/permissions.py> <https://github.com/ansible/awx/blob/24.6.1/awx/main/access.py>
+- AWX API routes and method implementations. <https://github.com/ansible/awx/tree/24.6.1/awx/api/urls> <https://github.com/ansible/awx/tree/24.6.1/awx/api/views>
+
 ## Read-only boundaries and replicas
 
 Set `AWX_MCP_READ_ONLY=true` on the central server to remove write/destructive tools globally. A proxy-side setting sends `X-AWX-Read-Only` for that caller only. It is an advisory self-limit because a caller who controls their client can omit the header. Enforce authorization with AWX RBAC and server-side policy.

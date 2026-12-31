@@ -1,176 +1,247 @@
 # AWX MCP Server
 
-Connect your MCP client to AWX to inspect failed jobs, read execution logs, and manage automation with the caller’s AWX permissions. Run locally over stdio or share a central server with per-user token passthrough.
+Use AWX from an MCP client through a local stdio server or a shared Streamable HTTP server with each caller's AWX permissions.
 
-![CI](https://github.com/lycorp-jp/awx-mcp/actions/workflows/ci.yml/badge.svg)
-![CodeQL](https://github.com/lycorp-jp/awx-mcp/actions/workflows/codeql.yml/badge.svg)
-![OpenSSF Scorecard workflow](https://github.com/lycorp-jp/awx-mcp/actions/workflows/scorecard.yml/badge.svg)
-![Release](https://img.shields.io/github/v/release/lycorp-jp/awx-mcp)
-![Python](https://img.shields.io/badge/Python-≥3.10-3776AB?logo=python&logoColor=white)
+[![CI](https://github.com/lycorp-jp/awx-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/lycorp-jp/awx-mcp/actions/workflows/ci.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/lycorp-jp/awx-mcp/codeql.yml?branch=main&label=CodeQL)](https://github.com/lycorp-jp/awx-mcp/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://img.shields.io/github/actions/workflow/status/lycorp-jp/awx-mcp/scorecard.yml?branch=main&label=OpenSSF%20Scorecard)](https://github.com/lycorp-jp/awx-mcp/actions/workflows/scorecard.yml)
+[![Release](https://img.shields.io/github/v/release/lycorp-jp/awx-mcp)](https://github.com/lycorp-jp/awx-mcp/releases)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/License-Apache_2.0-blue)
 ![MCP Tools](https://img.shields.io/badge/MCP_Tools-145-blue)
-![AWX](https://img.shields.io/badge/AWX-tested_24.6.1-EE0000?logo=redhat&logoColor=white)
+![AWX API v2 / 24.6.1 reference](https://img.shields.io/badge/AWX_API_v2-24.6.1_reference-EE0000?logo=redhat&logoColor=white)
 
-[한국어](README.ko.md) | [日本語](README.ja.md)
-
-Git installation is available now. This package is **not on PyPI**. The first release, GHCR image, and MCP Registry publication are pending, so the Release badge may show no release.
+[한국어](https://github.com/lycorp-jp/awx-mcp/blob/main/README.ko.md) | [日本語](https://github.com/lycorp-jp/awx-mcp/blob/main/README.ja.md)
 
 ## Quick Start
 
-Install uv first: https://docs.astral.sh/uv/
+Install [uv](https://docs.astral.sh/uv/) on the host running each command.
 
-Use your own AWX URL and token. The following read-only setup uses environment variables instead of embedding a token in the command.
+### For Admin (awx-mcp server)
+
+Start the shared server with the normal preset in read mode. It listens on `127.0.0.1:8000` by default.
 
 ```bash
-export ANSIBLE_BASE_URL="https://awx.example.com/"
-export ANSIBLE_TOKEN="REPLACE_WITH_YOUR_AWX_TOKEN"
-export AWX_MCP_READ_ONLY=true
-claude mcp add --scope project awx \
-  -e 'ANSIBLE_BASE_URL=${ANSIBLE_BASE_URL}' \
-  -e 'ANSIBLE_TOKEN=${ANSIBLE_TOKEN}' \
-  -e 'AWX_MCP_READ_ONLY=${AWX_MCP_READ_ONLY}' \
-  -- uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp
+ANSIBLE_BASE_URL=https://awx.example.com/ \
+  uvx --from awx-mcp==1.1.0 awx-mcp --serve --preset normal
 ```
 
-`AWX_MCP_READ_ONLY=true` is an optional starting point. Remove it only when you need write tools and your AWX role permits the operation. Let the MCP client launch the server. Claude Desktop and other clients are covered in [MCP Client Integration](#mcp-client-integration).
+Give users the published `/mcp` endpoint. Each request uses the caller's AWX token.
 
-The single quotes keep `${VAR}` references in `.mcp.json`. Start Claude Code from a shell with those variables set. Environment expansion: https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcpjson
+### For User (awx-mcp Client)
 
-## Read-only fixture demo
+Keep your personal AWX token in `ANSIBLE_TOKEN` in the client's environment. Replace the example URL with your admin's endpoint.
 
-![Read-only MCP fixture demo](docs/demo.gif)
+- [Codex](#codex) reads the TOML configuration.
+- [Claude Code](#claude-code) reads the project `.mcp.json`.
 
-The GIF shows actual MCP `list_jobs(status="failed")` and `get_job_stdout(job_id=42)` calls against a local fake AWX fixture. All records and the token are synthetic. This is a protocol demonstration, not a live AWX or LLM session.
-
-[Transcript](docs/demo.txt) · [Reproduction recipe](docs/demo.tape)
-
-## Table of Contents
-
-- [Quick Start](#quick-start)
-- [Read-only fixture demo](#read-only-fixture-demo)
-- [Prerequisites](#prerequisites)
-- [Architecture](#architecture)
-- [Compatibility](#compatibility)
-- [Features](#features)
-- [Installation](#installation)
-- [Deployment modes](#deployment-modes)
-- [Configuration](#configuration)
-- [Credential Management (opt-in)](#credential-management-opt-in)
-- [MCP Client Integration](#mcp-client-integration)
-- [Usage Examples](#usage-examples)
-- [Resources and runbook prompts](#resources-and-runbook-prompts)
-- [Tools](#tools)
-- [Troubleshooting](#troubleshooting)
-- [Contributing](#contributing)
-- [Code of Conduct](#code-of-conduct)
-- [Changelog](#changelog)
-- [Security Policy](#security-policy)
-- [Star History](#star-history)
-- [License](#license)
-
----
-
-## Prerequisites
-
-- A reachable AWX instance and its base URL (REST API v2), plus an API token (or username + password) with appropriate permissions
-- uv: https://docs.astral.sh/uv/ (provides `uvx`, which runs the server straight from the git repo - no clone needed)
-
----
-
-## Architecture
-
-```mermaid
-flowchart LR
-    User([User])
-    LLM[LLM<br/>Claude / GPT / etc.]
-    MCP[MCP Client<br/>Claude Desktop<br/>Claude Code<br/>Cline / etc.]
-    AWX_MCP["AWX MCP Server<br/>(awx-mcp)<br/>145 tools (141 default + 4 opt-in)"]
-    AWX[AWX<br/>REST API v2]
-
-    User -- natural language request --> LLM
-    LLM -- tool selection & invocation --> MCP
-    MCP -- "STDIO / SSE / HTTP" --> AWX_MCP
-    AWX_MCP -- HTTPS --> AWX
-
-    style AWX_MCP fill:#1a73e8,color:#fff
-    style AWX fill:#ee0000,color:#fff
-```
-
-> The LLM analyzes the user's request, selects the appropriate MCP tool, and the AWX MCP server calls the AWX REST API and returns the result.
-
-> Use stdio for local clients and Streamable HTTP for new remote deployments. SSE is retained as a legacy compatibility transport (`--serve --sse`, `/sse`).
-
----
+Start your client and ask it to list recent failed AWX jobs.
 
 ## Compatibility
 
-| Component | Supported |
+| Component | Reference |
 |-----------|-----------|
-| AWX | 24.6.1 (REST API v2) |
-| Python | ≥ 3.10 |
-| MCP transport | STDIO, SSE, Streamable HTTP |
-| Server version | `1.0.0`, versioned independently from AWX using SemVer (`MAJOR.MINOR.PATCH`). Breaking public-interface changes increment MAJOR, compatible features increment MINOR, and compatible fixes increment PATCH. Release tags use `vMAJOR.MINOR.PATCH`. No release tag is implied by this development version. |
-| Other AWX / Ansible Tower versions | Not verified by this compatibility claim. Validate against your instance before adoption. |
-
----
+| AWX REST API v2 | [AWX 24.6.1](https://github.com/ansible/awx/releases/tag/24.6.1). Preset routes and permissions were reviewed against this source tag. CI exercises the integration with mock AWX HTTP responses. |
+| Python | 3.10 or newer. CI runs 3.10 through 3.13. |
+| MCP transport | stdio and Streamable HTTP. Legacy SSE uses `--serve --sse` and `/sse`. |
 
 ## Features
 
-| Capability | Practical benefit |
-|------------|-------------------|
-| 145 tools across 20 AWX domains | Inspect inventories, jobs, workflows, projects, RBAC, and system state from one MCP client. |
-| Local stdio and central `--serve` | Choose a personal process or a shared server using each caller’s own AWX token. |
-| `AWX_MCP_READ_ONLY=true` | Expose only read tools at server startup. AWX RBAC still applies. |
-| Name filters and pagination | Resolve named resources and limit the number of records returned to the client. |
-| Token caching | Reuse server-created OAuth2 tokens when authenticating locally with username and password. |
-| TLS and optional file logs | Protect network credentials. Central mode emits per-user usage and HTTP access JSONL to stdout, with optional additional file logs. |
-
-141 tools are enabled by default. 4 credential/user write tools require explicit opt-in. Other tools can still return sensitive inventory variables, job output, or account data. Review [Credential Management](#credential-management-opt-in) and [security guidance](docs/security.md) before enabling writes.
-
----
+| Capability | What it provides |
+|------------|------------------|
+| 145 MCP tools for AWX REST API v2 | Inspect or manage jobs, inventories, workflows, projects, and other AWX resources. |
+| User presets | Choose `normal`, `auditor`, `administrator`, or `custom`. |
+| stdio and Streamable HTTP | Run locally or use a shared endpoint. |
+| Read-only access | Set `AWX_MCP_READ_ONLY=true` for a read-only server or proxy session. |
+| One package for server and client | Use `--serve` for the central server and `--remote` for the client-side stdio proxy. |
+| Server usage data | Central mode writes per-user tool usage and HTTP access records as JSONL to stdout. |
 
 ## Installation
 
-The supported package source is GitHub. Use the main branch today, or append `@<commit-sha-or-existing-ref>` to select a revision that actually exists. No release tag is promised before the first release.
+### For Admin (awx-mcp server)
+
+The commands above install the versioned package through [PyPI](https://pypi.org/project/awx-mcp/). To run from the project's Git repository before a package is published, substitute this launcher and append the same mode flags.
 
 ```bash
-uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp
+uvx --from 'git+https://github.com/lycorp-jp/awx-mcp@main' awx-mcp
 ```
 
-`uvx` fetches, builds, and caches the repository. Use `--refresh` once to update the cached main branch. For development: `uv run --directory /path/to/awx-mcp awx-mcp --stdio`. Check the installed version with `awx-mcp --version` in that environment.
+See the [deployment guide](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/deployment.md) for direct HTTP clients, replicas, and server operation. You can also build a local image with `docker build -t awx-mcp:local .`.
 
-### Docker / Podman
+### For User (awx-mcp Client)
 
-Build the container from a local checkout now. The explicit `--stdio` is required here because the image’s default command runs a central HTTP server.
+The examples use the shared server in read-only mode. For local stdio, set `ANSIBLE_BASE_URL` and replace `--remote <URL>` with `--stdio --preset normal`.
+
+<a name="codex"></a>
+
+<details open>
+<summary>Codex</summary>
+
+`~/.codex/config.toml`
+
+```toml
+[mcp_servers.awx]
+command = "uvx"
+args = ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"]
+env_vars = ["ANSIBLE_TOKEN"]
+```
+
+</details>
+
+<a name="claude-code"></a>
+
+<details>
+<summary>Claude Code</summary>
+
+`.mcp.json`
+
+```json
+{
+  "mcpServers": {
+    "awx": {
+      "command": "uvx",
+      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${ANSIBLE_TOKEN}"}
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>GitHub Copilot</summary>
+
+`~/.copilot/mcp-config.json`
+
+```json
+{
+  "mcpServers": {
+    "awx": {
+      "type": "stdio",
+      "tools": ["*"],
+      "command": "uvx",
+      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${ANSIBLE_TOKEN}"}
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>OpenCode</summary>
+
+`opencode.jsonc`
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "awx": {
+        "type": "local",
+        "command": ["uvx", "--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+        "environment": {"ANSIBLE_TOKEN": "{env:ANSIBLE_TOKEN}"}
+      }
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Cline</summary>
+
+`cline_mcp_settings.json`
+
+```json
+{
+  "mcpServers": {
+    "awx": {
+      "command": "uvx",
+      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${env:ANSIBLE_TOKEN}"}
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Cursor</summary>
+
+`.cursor/mcp.json`
+
+```json
+{
+  "mcpServers": {
+    "awx": {
+      "command": "uvx",
+      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${env:ANSIBLE_TOKEN}"}
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>agy cli (Gemini)</summary>
+
+Run `agy` from the environment where you set `ANSIBLE_TOKEN`.
 
 ```bash
-docker build -t awx-mcp:local .
-docker run -i --rm -e ANSIBLE_BASE_URL -e ANSIBLE_TOKEN -e AWX_MCP_READ_ONLY awx-mcp:local --stdio
+agy mcp add awx -- uvx --from awx-mcp==1.1.0 awx-mcp \
+  --remote https://awx-mcp.example.com/mcp --read-only
 ```
 
-Pass values through your environment. Do not use `-t` for MCP stdio. GHCR and tag-based commands will be documented after the first release is published. For multi-user HTTP, proxy mode, TLS, and replicas, see [deployment](docs/deployment.md).
+</details>
 
----
+## Configuration
 
-## Deployment modes
+Set environment variables on the process that uses them. Add a personal token in AWX under **User Profile** > **Tokens** > **Add**. Read scope is suitable for inspection. Writes require Write scope and the relevant AWX permissions.
 
-| Command | Mode | Authentication |
-|---------|------|----------------|
-| `awx-mcp` / `awx-mcp --stdio` | Local stdio | Own AWX token, or username/password |
-| `awx-mcp --remote <URL>` | Local proxy to a central server | Own AWX token only |
-| `awx-mcp --serve` | Central Streamable HTTP server | Each caller’s request token |
+| Settings | Description | Example |
+|----------|-------------|---------|
+| `ANSIBLE_BASE_URL` (required) | AWX base URL for local and central servers. | `https://awx.example.com/`<ul><li><code>https://awx.example.com/</code> for an HTTPS URL.</li><li><code>http://127.0.0.1:8052/</code> for a local HTTP instance.</li><li><code>awx.example.com</code> expands to an HTTPS URL.</li></ul> |
+| `ANSIBLE_TOKEN` (required for proxy) | Personal AWX API token for the proxy or local authentication. | `your-awx-token`<ul><li>Read scope for queries.</li><li>Write scope for writes allowed by AWX permissions.</li></ul> |
+| `ANSIBLE_USERNAME` (required for local password auth) | AWX username for local password authentication. | `awx-operator`<ul><li>An AWX account name paired with <code>ANSIBLE_PASSWORD</code>.</li></ul> |
+| `ANSIBLE_PASSWORD` (required for local password auth) | AWX account password for local authentication. | `your-awx-password`<ul><li>The password for the account in <code>ANSIBLE_USERNAME</code>.</li></ul> |
+| `AWX_MCP_REMOTE_URL` (required for proxy if `--remote` is omitted) | Streamable HTTP endpoint that the proxy connects to. | `https://awx-mcp.example.com/mcp`<ul><li><code>https://awx-mcp.example.com/mcp</code> for a shared server.</li><li><code>http://127.0.0.1:8000/mcp</code> for a local server.</li></ul> |
+| `AWX_MCP_PRESET` (optional) | Selects the AWX role or custom tool catalog. | `normal`<ul><li><code>normal</code> for day-to-day operations.</li><li><code>auditor</code> for system-wide, read-only auditing.</li><li><code>administrator</code> for system administration.</li><li><code>custom</code> for individually selected tools.</li></ul> |
+| `AWX_MCP_ACCESS` (optional) | Sets the access mode for a preset. | `read`<ul><li><code>read</code> is the preset default and the only mode for <code>auditor</code>.</li><li><code>write</code> includes allowed writes for <code>normal</code>, <code>custom</code>, and <code>administrator</code>.</li></ul> |
+| `AWX_MCP_TOOLS` (required for `custom` if `--tools` is omitted) | Selects individual tools for the custom preset as comma-separated names. | `list_jobs,get_job,get_job_events,get_job_stdout`<details><summary>Tool names</summary><ul><li><strong>Read</strong> <ul><li><code>groups</code>: <code>get_group</code>, <code>list_groups</code></li><li><code>hosts</code>: <code>get_host</code>, <code>list_hosts</code></li><li><code>inventories</code>: <code>get_inventory</code>, <code>list_inventories</code></li><li><code>job_templates</code>: <code>get_job_template</code>, <code>get_job_template_survey</code>, <code>list_job_templates</code></li><li><code>jobs</code>: <code>get_job</code>, <code>get_job_events</code>, <code>get_job_host_summaries</code>, <code>get_job_stdout</code>, <code>list_jobs</code></li><li><code>projects</code>: <code>get_project</code>, <code>list_project_playbooks</code>, <code>list_projects</code></li><li><code>schedules</code>: <code>get_schedule</code>, <code>list_schedules</code></li><li><code>system</code>: <code>get_ansible_version</code></li><li><code>workflow_jobs</code>: <code>get_workflow_approval</code>, <code>get_workflow_job</code>, <code>list_workflow_approvals</code>, <code>list_workflow_job_nodes</code>, <code>list_workflow_jobs</code></li><li><code>workflow_templates</code>: <code>get_workflow_template</code>, <code>get_workflow_template_node</code>, <code>get_workflow_template_survey</code>, <code>list_workflow_template_nodes</code>, <code>list_workflow_templates</code></li></ul></li><li><strong>Write</strong> <ul><li><code>job_templates</code>: <code>launch_job</code></li><li><code>jobs</code>: <code>cancel_job</code>, <code>relaunch_job</code></li><li><code>workflow_jobs</code>: <code>cancel_workflow_job</code>, <code>relaunch_workflow_job</code></li><li><code>workflow_templates</code>: <code>launch_workflow</code></li></ul></li></ul></details> |
+| `AWX_MCP_TOOLSETS` (optional) | Limits the modules registered by a local or central server. | `jobs,job_templates`<details><summary>Module names</summary><ul><li><code>all</code> (default)</li><li><code>ad_hoc</code></li><li><code>credentials</code></li><li><code>execution_environments</code></li><li><code>groups</code></li><li><code>hosts</code></li><li><code>instances</code></li><li><code>inventories</code></li><li><code>job_templates</code></li><li><code>jobs</code></li><li><code>labels</code></li><li><code>notifications</code></li><li><code>organizations</code></li><li><code>projects</code></li><li><code>rbac</code></li><li><code>schedules</code></li><li><code>system</code></li><li><code>teams</code></li><li><code>users</code></li><li><code>workflow_jobs</code></li><li><code>workflow_templates</code></li></ul></details> |
+| `AWX_MCP_READ_ONLY` (optional) | Removes server write tools or restricts the caller’s proxy session. | `true`<ul><li><code>true</code>, <code>1</code>, <code>yes</code>, <code>on</code> enable read-only access.</li><li><code>false</code>, <code>0</code>, <code>no</code>, <code>off</code>, or an empty value, follow the selected preset and server permissions. The default is <code>false</code>.</li></ul> |
+| `AWX_MCP_HOST` (optional) | Bind address for the central server. | `127.0.0.1`<ul><li><code>127.0.0.1</code> is the default IPv4 loopback address.</li><li><code>::1</code> for IPv6 loopback.</li><li>An IP address or host name that can bind on the server.</li></ul> |
+| `AWX_MCP_PORT` (optional) | Listen port for the central server. | `8000`<ul><li><code>8000</code> is the default.</li><li>Any integer from <code>1</code> to <code>65535</code>, such as <code>8443</code>.</li></ul> |
+| `AWX_MCP_STATELESS_HTTP` (optional) | Enables stateless Streamable HTTP on the central server. | `false`<ul><li><code>true</code>, <code>1</code>, <code>yes</code>, <code>on</code> use stateless HTTP.</li><li><code>false</code>, <code>0</code>, <code>no</code>, <code>off</code>, or an empty value, use stateful HTTP. The default is <code>false</code>.</li></ul> |
+| `AWX_HTTP_TIMEOUT_READ` (optional) | Read timeout in seconds for AWX HTTP responses. | `90`<ul><li><code>90</code> seconds is the default.</li><li>Any positive integer, such as <code>30</code> or <code>120</code>.</li></ul> |
+| `ANSIBLE_LOG_LEVEL` (optional) | Controls diagnostic log verbosity. | `INFO`<ul><li><code>NOTSET</code></li><li><code>DEBUG</code></li><li><code>INFO</code> (default)</li><li><code>WARNING</code> or <code>WARN</code></li><li><code>ERROR</code></li><li><code>CRITICAL</code> or <code>FATAL</code></li></ul> |
+| `AWX_MCP_USAGE_LOG_FILE` (optional) | Adds a JSONL file for tool usage records. | `/var/log/awx-mcp/usage.jsonl`<ul><li>A writable absolute path or a relative path such as <code>./usage.jsonl</code>.</li></ul> |
+| `AWX_MCP_USAGE_USER` (optional) | Labels tool usage records in the local proxy log. | `operator`<ul><li>Any label, such as <code>on-call</code>. The default is <code>local</code>.</li></ul> |
+| `AWX_MCP_ACCESS_LOG_FILE` (optional) | Adds a JSONL file for central server HTTP access logs. | `/var/log/awx-mcp/access.jsonl`<ul><li>A writable absolute path or a relative path such as <code>./access.jsonl</code>.</li></ul> |
+| `AWX_MCP_SERVER_LOG_FILE` (optional) | Adds a diagnostic log file. | `/var/log/awx-mcp/server.log`<ul><li>A writable absolute path or a relative path such as <code>./server.log</code>.</li></ul> |
+| `AWX_MCP_SERVER_LOG_FORMAT` (optional) | Sets the diagnostic log file format. | `json`<ul><li><code>plain</code> is the default text format.</li><li><code>json</code> for structured log records.</li></ul> |
+| `AWX_MCP_LOG_BACKUP_COUNT` (optional) | Sets how many daily rotated log files to retain. | `7`<ul><li><code>7</code> is the default.</li><li><code>0</code> keeps all rotated files.</li><li>A positive integer, such as <code>14</code>, limits the number of files kept.</li></ul> |
 
-The central server ignores static AWX credentials. Protect caller tokens with TLS and restrict network access. `--host` and `--port` override their environment variables. See [deployment examples, direct HTTP, and replica setup](docs/deployment.md) and [TLS and logs](docs/security.md).
+## TLS
 
-### Select toolsets and read-only access
+- **Inbound to the central server.** Protect each caller's token with an authenticating TLS reverse proxy or set `AWX_MCP_TLS_ENABLE` to `true` for in-process TLS. Set `AWX_MCP_TLS_CERT` and `AWX_MCP_TLS_KEY` to the PEM paths. Use `AWX_MCP_TLS_KEY_PASSWORD` for an encrypted key.
+- **Outbound from the server or proxy.** `ANSIBLE_SSL_VERIFY` defaults to `true`. For a private CA or certificate verification error, point `ANSIBLE_CA_BUNDLE` to the CA's PEM file. The server verifies AWX and the proxy verifies the central endpoint.
 
-Limit the advertised tools with `--toolsets jobs,job_templates` or `AWX_MCP_TOOLSETS`. The CLI flag overrides the environment. The default is `all`. Unknown names and empty selections fail at startup. In `--serve` mode the selection applies to every caller. In `--remote` mode subsets are rejected, so configure them on the central server instead.
+## Credential Management (opt-in)
 
-`--read-only` and `AWX_MCP_READ_ONLY=true` are combined with OR. Either enables the restriction. Local and central servers expose only read tools. A proxy forwards `X-AWX-Read-Only: true` to restrict its session. The default still exposes 141 tools, including writes permitted by AWX RBAC.
+The default catalog registers 141 tools. Set `AWX_MCP_ENABLE_CREDENTIAL_MANAGEMENT` to `true` to enable `create_credential`, `update_credential`, `create_user`, and `update_user` where the tool selection and AWX role allow them.
 
-```bash
-awx-mcp --toolsets jobs,job_templates --read-only
-```
+These tools collect sensitive inputs through Form-mode elicitation. Inputs can reach the client or its logs. Use the opt-in only in a trusted, isolated local deployment. [Security policy](https://github.com/lycorp-jp/awx-mcp/blob/main/SECURITY.md)
+
+<details>
+<summary>Tool counts by module</summary>
 
 <!-- TOOLSET_SUMMARY:BEGIN -->
 <!-- Generated by scripts/gen_tool_docs.py. Do not edit by hand. -->
@@ -199,316 +270,68 @@ awx-mcp --toolsets jobs,job_templates --read-only
 | `workflow_templates` | 17 | 17 |
 <!-- TOOLSET_SUMMARY:END -->
 
----
+</details>
 
-## Configuration
+## Preset
 
-Set AWX connection details via environment variables. Put them directly in the `env` block of your MCP client config.
+Use `--preset` on a local or central server. Presets default to `--access read`. Set `--access write` on the server when the preset supports it and the caller's AWX permissions allow the operation.
 
-### Required
+| Preset | Access | Scope |
+|--------|--------|-------|
+| `normal` | Read, write | Routine job, workflow, inventory, and project reads. Write access adds launch, cancel, and relaunch for existing templates and jobs. |
+| `auditor` | Read | Audit and system reads for an AWX system auditor or administrator. |
+| `administrator` | Read, write | Controller administration for an AWX system administrator. |
+| `custom` | Read, write | Individual tools selected from the normal catalog. The central server's catalog and access limits apply to proxy connections. |
 
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `ANSIBLE_BASE_URL` | AWX instance URL (trailing `/` optional) | `https://awx.example.com` |
+### custom
 
-### Authentication (choose one)
+Select `custom` and set `AWX_MCP_TOOLS` or `--tools` to the comma-separated names of the tools you want to enable. This selection covers job lookup, events, and stdout.
 
-**Option 1: API token (recommended)**
-
-Use a token generated in the AWX UI. Tokens may expire or be revoked according to AWX policy. Use the least privilege and scope needed, and rotate it when required.
-
-| Variable | Description |
-|----------|-------------|
-| `ANSIBLE_TOKEN` | Pre-generated API token |
-
-> Generate a token in AWX: User Profile > Tokens > Add. Choose Read scope for read-only use, or Write only when required. AWX RBAC also limits access.
-
-**Option 2: Username + password**
-
-The server automatically creates and caches an OAuth2 token on your behalf.
-
-| Variable | Description |
-|----------|-------------|
-| `ANSIBLE_USERNAME` | AWX username |
-| `ANSIBLE_PASSWORD` | AWX password |
-
-### Optional
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `ANSIBLE_SSL_VERIFY` | `true` | TLS certificate verification (`true`/`false`). Verification is **on by default**. Set to `false` to disable verification (**insecure** - a warning is logged; only for dev/self-signed setups without a CA bundle). |
-| `ANSIBLE_CA_BUNDLE` | unset | Path to a custom CA bundle / self-signed certificate (PEM) to trust when verification is enabled. Lets you connect to an AWX instance with a private CA without disabling verification. The server fails fast at startup if the path doesn't exist. |
-| `ANSIBLE_LOG_LEVEL` | `INFO` | Log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
-| `AWX_HTTP_TIMEOUT_READ` | `90` | Read timeout in seconds for each AWX API request. Raise it if large `get_job_stdout` / `get_job_events` calls time out on a slow AWX. |
-| `AWX_MCP_ENABLE_CREDENTIAL_MANAGEMENT` | `false` | Opt-in for the 4 credential/user write tools that collect sensitive data via Form-mode elicitation. See [Credential Management](#credential-management-opt-in). |
-| `AWX_MCP_TOOLSETS` | `all` | Comma-separated tool modules. `--toolsets` overrides this value. Server-global with `--serve`. Subsets are rejected with `--remote`. |
-| `AWX_MCP_READ_ONLY` | `false` | Read-only mode. On the `--serve` central server, `true` unregisters all write/destructive tools globally (users cannot re-enable). In `--remote` proxy mode, `true` restricts only that user's session (the proxy sends `X-AWX-Read-Only`; the server rejects that caller's write calls). Advisory self-limit - see [Deployment modes](docs/deployment.md). |
-| `AWX_MCP_REMOTE_URL` | unset | Central server URL for proxy mode (equivalent to `--remote <URL>`; the flag takes precedence). |
-| `AWX_MCP_HOST` | `127.0.0.1` | Bind host for the `--serve` server. Overridden by `--host`. |
-| `AWX_MCP_PORT` | `8000` | Bind port for the `--serve` server. Overridden by `--port`. |
-| `AWX_MCP_TLS_ENABLE` | `false` | When `true`, the `--serve` server serves HTTPS in-process (uvicorn). Strongly recommended, since caller tokens travel in a request header. |
-| `AWX_MCP_TLS_CERT` | unset | Path to the server's TLS certificate (PEM). Required when `AWX_MCP_TLS_ENABLE=true`; the server fails fast at startup if missing or not found. |
-| `AWX_MCP_TLS_KEY` | unset | Path to the server's TLS private key (PEM). Required when TLS is enabled. |
-| `AWX_MCP_TLS_KEY_PASSWORD` | unset | Password for the private key, if it is encrypted. Optional. |
-| `AWX_MCP_STATELESS_HTTP` | `false` | Stateless streamable-http mode: each request is self-contained, with no per-session state held in the process. Needed to run multiple `--serve` replicas behind a plain round-robin load balancer (otherwise a session created on one replica 404s when routed to another). Default off preserves stateful session behavior for single-instance / sse setups. |
-| `AWX_MCP_USAGE_LOG_FILE` | unset | Optional rotated JSON Lines usage log file in every mode, including the `--remote` proxy. Each MCP tool call records one JSON document (`@timestamp`, `type`, `user`, `tool`, `params` (redacted call arguments), `trace_id`, `server_version`, `success`, `latency_ms`, `auth_mode`, `transport`, `awx_host`, `error{type,message}` on failure). In central `--serve` mode (`streamable-http` or `sse`), tool and internal API usage records always go to stdout, and this path adds a file sink. Unset disables usage logging only in local stdio and proxy mode. See [Verbose usage logging](docs/security.md#verbose-usage-logging). |
-| `AWX_MCP_USAGE_USER` | unset | Optional label used as the `user` field in the proxy's local usage log (proxy mode has no AWX access to resolve a username; defaults to `local`). |
-| `AWX_MCP_ACCESS_LOG_FILE` | unset | Optional additional JSON Lines access log file for the `--serve` server. Every inbound HTTP request is recorded to stdout even when this path is unset (client IP, method, path, status, latency). The file rotates at midnight (UTC), same as the usage log. `--serve` mode only - local stdio and the `--remote` proxy have no inbound HTTP socket. |
-| `AWX_MCP_SERVER_LOG_FILE` | unset | Path to a server diagnostic log file, mirroring the existing stderr diagnostics and errors. Unset means stderr only, no file. |
-| `AWX_MCP_SERVER_LOG_FORMAT` | `plain` | Server diagnostic log format: `plain` or `json`. |
-| `AWX_MCP_LOG_BACKUP_COUNT` | `7` | Number of rotated log files to retain. Both log files rotate daily at midnight (UTC) with a date suffix. |
-
-### TLS / certificate verification
-
-TLS verification stays enabled by default. Trust a private CA with `ANSIBLE_CA_BUNDLE`. In `--remote` mode these verification settings apply to the central server, not AWX. Network-exposed central servers need TLS and restricted access. Central `--serve` mode (`streamable-http` or `sse`) always emits usage/access JSONL to stdout. File settings add rotated file logs without disabling stdout. Local stdio and the `--remote` proxy reserve stdout for MCP messages and enable usage file logging only when configured. Diagnostic logs use stderr by default. Container or platform collectors can collect stdout/stderr. See [TLS, log fields, redaction limits, and replica safety](docs/security.md).
-
----
-
-## Credential Management (opt-in)
-
-4 tools - `create_credential`, `update_credential`, `create_user`, `update_user` - collect passwords or credential inputs through **Form-mode elicitation** and are not registered by default. The remaining tools can still expose sensitive resource data such as job stdout or inventory variables.
-
-To enable them, set:
-
-```bash
-AWX_MCP_ENABLE_CREDENTIAL_MANAGEMENT=true
-```
-
-Form-mode elicitation is not spec-compliant for sensitive data per the MCP specification - the response may still be exposed through client-side logging or other intermediate systems. Enable only in trusted, isolated environments, and **not** together with `--serve` (a shared network deployment makes this worse than a local stdio process). For the full threat model and disclosure policy, see [SECURITY.md](./SECURITY.md).
-
----
-
-## MCP Client Integration
-
-### Claude Desktop
-
-Add to `claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "awx": {
-      "command": "uvx",
-      "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp", "awx-mcp"],
-      "env": {
-        "ANSIBLE_BASE_URL": "https://awx.example.com/",
-        "ANSIBLE_TOKEN": "your_api_token"
-      }
-    }
-  }
-}
-```
-
-### Claude Code (CLI)
-
-```bash
-claude mcp add awx \
-  -e ANSIBLE_BASE_URL=https://awx.example.com/ \
-  -e ANSIBLE_TOKEN=your_api_token \
-  -- uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp
-```
-
-### Cursor
-
-The following install link creates a **read-only template**, not a completed connection. Replace **both** `REPLACE_WITH_YOUR_AWX_HTTPS_URL` and `REPLACE_WITH_YOUR_AWX_TOKEN` in Cursor’s MCP configuration before starting it. Keep that configuration out of version control.
-
-cursor://anysphere.cursor-deeplink/mcp/install?name=awx&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL2x5Y29ycC1qcC9hd3gtbWNwIiwiYXd4LW1jcCJdLCJlbnYiOnsiQU5TSUJMRV9CQVNFX1VSTCI6IlJFUExBQ0VfV0lUSF9ZT1VSX0FXWF9IVFRQU19VUkwiLCJBTlNJQkxFX1RPS0VOIjoiUkVQTEFDRV9XSVRIX1lPVVJfQVdYX1RPS0VOIiwiQVdYX01DUF9SRUFEX09OTFkiOiJ0cnVlIn19
-
-Official format: https://cursor.com/docs/mcp/install-links
-
-### VS Code (native MCP)
-
-Use `.vscode/mcp.json` or your user MCP configuration. VS Code prompts for the URL and masks the token input. Both `env` references point to the inputs below.
-
-```json
-{
-  "inputs": [
-    {
-      "id": "awx-url",
-      "type": "promptString",
-      "description": "AWX HTTPS base URL"
-    },
-    {
-      "id": "awx-token",
-      "type": "promptString",
-      "description": "AWX API token",
-      "password": true
-    }
-  ],
-  "servers": {
-    "awx": {
-      "type": "stdio",
-      "command": "uvx",
-      "args": [
-        "--from",
-        "git+https://github.com/lycorp-jp/awx-mcp",
-        "awx-mcp"
-      ],
-      "env": {
-        "ANSIBLE_BASE_URL": "${input:awx-url}",
-        "ANSIBLE_TOKEN": "${input:awx-token}",
-        "AWX_MCP_READ_ONLY": "true"
-      }
-    }
-  }
-}
-```
-
-Configuration reference: https://code.visualstudio.com/docs/agents/reference/mcp-configuration
-
-### Cline (VS Code)
-
-Add to the MCP server config:
-
-```json
-{
-  "awx": {
-    "command": "uvx",
-    "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp", "awx-mcp"],
-    "env": {
-      "ANSIBLE_BASE_URL": "https://awx.example.com/",
-      "ANSIBLE_TOKEN": "your_api_token"
-    }
-  }
-}
-```
-
-### Connecting to a central server
-
-Use the stdio proxy or direct Streamable HTTP with your own AWX token. The proxy requires `ANSIBLE_TOKEN` and does not need `ANSIBLE_BASE_URL`. Username/password is local-mode only. See [complete proxy/direct HTTP configurations and TLS requirements](docs/deployment.md).
-
----
+`list_jobs,get_job,get_job_events,get_job_stdout`
 
 ## Usage Examples
 
-Send natural language requests to your MCP client (Claude, etc.) and the server calls the appropriate tools.
+### normal
 
-### Inventory management
+The launch example requires write mode and Execute permission on the job template.
 
-```
-"Show me the hosts in the Production inventory"
--> list_hosts(inventory_id=1)
+```text
+### Example 1
+Check the status of job 42 and show its five most recent events.
 
-"Add web-server-01 to the Production inventory"
--> create_host(name="web-server-01", inventory_id=1)
-
-"Group the DB servers into a database group"
--> create_group(...) + add_host_to_group(...)
+### Example 2
+Find the Daily Inventory Check job template I can execute. Show me the template and its launch inputs. After I confirm, launch it and report the job ID.
 ```
 
-### Job execution and monitoring
+### auditor
 
-```
-"Run the Deploy App job template"
--> launch_job(template_id=5)
+```text
+### Example 1
+Review the 20 most recent inventory changes in the AWX activity stream. Show who made each change and when.
 
-"Check the status of the job I just ran"
--> get_job(job_id=123)
-
-"Show me the job execution log"
--> get_job_stdout(job_id=123)
-
-"Rerun the failed job"
--> relaunch_job(job_id=123)
+### Example 2
+Summarize the controller-wide job and inventory counts from the AWX dashboard.
 ```
 
-### Projects and SCM
+### administrator
 
+These examples require a system administrator account and write mode.
+
+```text
+### Example 1
+Check whether the Platform Sandbox organization already exists. If it is missing, show me the proposed settings and create it after I confirm.
+
+### Example 2
+Check for an existing Shared Automation execution environment. After I confirm, register registry.example.com/awx/ee:1.1.0 as a global execution environment and report its ID.
 ```
-"Sync all projects to the latest version"
--> list_projects() + sync_project(project_id=...) for each
-
-"List the playbooks in my-project"
--> list_project_playbooks(project_id=3)
-```
-
-### Workflows
-
-```
-"Run the deployment workflow and approve it if approval is needed"
--> launch_workflow(template_id=10)
--> list_workflow_approvals() -> approve_workflow(approval_id=...)
-
-"Check which nodes failed in the workflow run"
--> list_workflow_job_nodes(workflow_job_id=50)
-```
-
-### RBAC and user management
-
-```
-"Grant the developer team read access to the Production inventory"
--> list_object_roles(...) + grant_role_to_team(role_id=..., team_id=...)
-
-"Create a new user john and add them to the DevOps team"
--> create_user(...) + grant_role_to_user(...)
-```
-
-### System administration
-
-```
-"Check the AWX version and cluster status"
--> get_ansible_version() + list_instances()
-
-"Clean up job records older than 90 days"
--> list_system_job_templates() -> launch_system_job(template_id=..., extra_vars='{"days": 90}')
-```
-
----
 
 ## Resources and runbook prompts
 
-Local stdio, central HTTP/SSE, and the stdio proxy expose the same read resources and runbook prompts. Toolset selection also filters these capabilities. Read-only mode keeps them available. Central resource reads use each request's caller token and AWX permissions, with no fallback to server credentials.
-
-Discover the five URI templates through `resources/templates/list`, then substitute an ID obtained from a read tool. `resources/list` is empty because resources are addressed by ID.
-
-| URI template | Content | Required toolset |
-|---|---|---|
-| `awx://jobs/{id}` | Job details, `application/json` | `jobs` |
-| `awx://jobs/{id}/stdout` | Job output, `text/plain` | `jobs` |
-| `awx://inventories/{id}` | Inventory details, `application/json` | `inventories` |
-| `awx://inventory-sources/{id}` | Inventory source details, `application/json` | `inventories` |
-| `awx://projects/{id}` | Project details, `application/json` | `projects` |
-
-Use `prompts/list` and `prompts/get` for these runbooks. Each appears only when all its required toolsets are enabled. Rendering a prompt performs no AWX calls. Its instructions guide read checks and require explicit user confirmation before any write.
-
-| Prompt | Required argument | Read workflow | Required toolsets |
-|---|---|---|---|
-| `failed_job_triage` | `job_id` | Inspect status, stdout, events and host summaries | `jobs` |
-| `pre_change_inventory_check` | `inventory_id` | Verify inventory, hosts, groups and source health | `inventories`, `hosts`, `groups` |
-| `project_sync_review` | `project_id` | Review SCM revision, sync history, logs and playbooks | `projects` |
-
-With an initialized Python MCP `ClientSession`:
-
-```python
-await session.read_resource("awx://jobs/42/stdout")
-await session.get_prompt("failed_job_triage", {"job_id": "42"})
-```
-
-The proxy preserves upstream pagination, resource content and metadata. Resource subscriptions and change notifications are not relayed.
+Discover read-only resource templates with `resources/templates/list`. Use `prompts/list` to find the failed-job triage, pre-change inventory, and project sync runbooks. A custom proxy exposes its selected tools.
 
 ## Tools
 
-**145 tools** across 20 modules. By default 141 are registered; the 4 marked **opt-in** below appear only when `AWX_MCP_ENABLE_CREDENTIAL_MANAGEMENT=true` (see [Credential Management](#credential-management-opt-in)).
-
-### Searching by name
-
-Every `list_*` tool over a named collection takes an optional name argument that
-AWX applies **server-side** as a case-insensitive partial match. Use it to
-resolve a name to an ID in one call instead of paging through the collection:
-
-```
-list_job_templates(template_name="deploy")      -> only templates matching "deploy"
-list_projects(project_name="platform")          -> only projects matching "platform"
-```
-
-The argument is named after the resource (`project_name`, `inventory_name`,
-`credential_name`, …); `list_hosts` and `list_instances` use `hostname`, and
-`list_users` uses `username`. Omitting it lists everything, as before.
-
-Two collections have no name filter: `list_roles` (AWX derives a role's name from
-its role field rather than storing it, so it is not filterable) and the
-execution-record listings (`list_jobs`, `list_project_updates`, and similar),
-which are queried by status and parent template instead.
+The preset, toolset, and AWX permissions determine which tools a caller can use.
 
 <details>
 <summary><strong>Show all 145 tools</strong></summary>
@@ -516,7 +339,7 @@ which are queried by status and parent template instead.
 <!-- TOOL_TABLES:BEGIN -->
 <!-- Generated by scripts/gen_tool_docs.py. Do not edit by hand. -->
 
-### `ad_hoc` (3 tools, 3 default)
+### `ad_hoc` (3 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -524,19 +347,19 @@ which are queried by status and parent template instead.
 | `get_ad_hoc_command` | Read | Get details for one AWX ad hoc command. |
 | `run_ad_hoc_command` | Write | Run an AWX ad hoc command. |
 
-### `credentials` (7 tools, 5 default)
+### `credentials` (7 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
 | `copy_credential` | Write | Copy an AWX credential. |
-| `create_credential` | Write (opt-in) | Create an AWX credential. |
+| `create_credential` | Write | Create an AWX credential. |
 | `delete_credential` | Write | Delete an AWX credential. |
 | `get_credential` | Read | Get details for one AWX credential. |
 | `list_credential_types` | Read | List AWX credential types. |
 | `list_credentials` | Read | List AWX credentials. |
-| `update_credential` | Write (opt-in) | Update AWX credential metadata or inputs. |
+| `update_credential` | Write | Update AWX credential metadata or inputs. |
 
-### `execution_environments` (5 tools, 5 default)
+### `execution_environments` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -546,7 +369,7 @@ which are queried by status and parent template instead.
 | `list_execution_environments` | Read | List AWX execution environments. |
 | `update_execution_environment` | Write | Update an AWX execution environment. |
 
-### `groups` (7 tools, 7 default)
+### `groups` (7 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -558,7 +381,7 @@ which are queried by status and parent template instead.
 | `remove_host_from_group` | Write | Remove AWX host membership from a group. |
 | `update_group` | Write | Update AWX group metadata and variables. |
 
-### `hosts` (5 tools, 5 default)
+### `hosts` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -568,7 +391,7 @@ which are queried by status and parent template instead.
 | `list_hosts` | Read | List AWX hosts. |
 | `update_host` | Write | Update AWX host metadata and variables. |
 
-### `instances` (4 tools, 4 default)
+### `instances` (4 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -577,7 +400,7 @@ which are queried by status and parent template instead.
 | `list_instance_groups` | Read | List AWX instance groups. |
 | `list_instances` | Read | List AWX cluster instances. |
 
-### `inventories` (14 tools, 14 default)
+### `inventories` (14 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -596,7 +419,7 @@ which are queried by status and parent template instead.
 | `update_inventory` | Write | Update AWX inventory metadata. |
 | `update_inventory_source` | Write | Update an existing AWX inventory source. |
 
-### `job_templates` (13 tools, 13 default)
+### `job_templates` (13 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -614,7 +437,7 @@ which are queried by status and parent template instead.
 | `set_job_template_survey` | Write | Set the survey spec for an AWX job template. |
 | `update_job_template` | Write | Update an existing AWX job template. |
 
-### `jobs` (7 tools, 7 default)
+### `jobs` (7 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -626,14 +449,14 @@ which are queried by status and parent template instead.
 | `list_jobs` | Read | List AWX regular playbook jobs, optionally filtered by status. |
 | `relaunch_job` | Write | Relaunch a completed or failed AWX regular playbook job. |
 
-### `labels` (2 tools, 2 default)
+### `labels` (2 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
 | `create_label` | Write | Create an AWX label in an organization. |
 | `list_labels` | Read | List AWX labels. |
 
-### `notifications` (3 tools, 3 default)
+### `notifications` (3 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -641,7 +464,7 @@ which are queried by status and parent template instead.
 | `list_notification_templates` | Read | List AWX notification templates. |
 | `test_notification_template` | Write | Send a test event through an AWX notification template. |
 
-### `organizations` (5 tools, 5 default)
+### `organizations` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -651,7 +474,7 @@ which are queried by status and parent template instead.
 | `list_organizations` | Read | List AWX organizations. |
 | `update_organization` | Write | Update an AWX organization. |
 
-### `projects` (11 tools, 11 default)
+### `projects` (11 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -667,7 +490,7 @@ which are queried by status and parent template instead.
 | `sync_project` | Write | Start an AWX project SCM sync. |
 | `update_project` | Write | Update AWX project metadata and SCM settings. |
 
-### `rbac` (7 tools, 7 default)
+### `rbac` (7 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -679,7 +502,7 @@ which are queried by status and parent template instead.
 | `revoke_role_from_team` | Write | Revoke an AWX role from a team. |
 | `revoke_role_from_user` | Write | Revoke an AWX role from a user. |
 
-### `schedules` (5 tools, 5 default)
+### `schedules` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -689,7 +512,7 @@ which are queried by status and parent template instead.
 | `list_schedules` | Read | List AWX schedules, optionally filtered by template. |
 | `update_schedule` | Write | Update an AWX schedule. |
 
-### `system` (9 tools, 9 default)
+### `system` (9 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -703,7 +526,7 @@ which are queried by status and parent template instead.
 | `list_system_job_templates` | Read | List AWX system job templates for maintenance operations. |
 | `list_system_jobs` | Read | List AWX system job executions. |
 
-### `teams` (5 tools, 5 default)
+### `teams` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -713,17 +536,17 @@ which are queried by status and parent template instead.
 | `list_teams` | Read | List AWX teams, optionally scoped to an organization. |
 | `update_team` | Write | Update an AWX team. |
 
-### `users` (5 tools, 3 default)
+### `users` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
-| `create_user` | Write (opt-in) | Create an AWX user account. |
+| `create_user` | Write | Create an AWX user account. |
 | `delete_user` | Write | Delete an AWX user account. |
 | `get_user` | Read | Get details for one AWX user. |
 | `list_users` | Read | List AWX users. |
-| `update_user` | Write (opt-in) | Update an AWX user account. |
+| `update_user` | Write | Update an AWX user account. |
 
-### `workflow_jobs` (11 tools, 11 default)
+### `workflow_jobs` (11 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -739,7 +562,7 @@ which are queried by status and parent template instead.
 | `list_workflow_jobs` | Read | List AWX workflow orchestration runs, optionally filtered by status. |
 | `relaunch_workflow_job` | Write | Relaunch a completed or failed AWX workflow orchestration run. |
 
-### `workflow_templates` (17 tools, 17 default)
+### `workflow_templates` (17 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -764,69 +587,25 @@ which are queried by status and parent template instead.
 
 </details>
 
----
-
 ## Troubleshooting
 
-### Server won't start
-
-**`ValueError: ANSIBLE_BASE_URL environment variable is required`**
-
-The environment variable isn't set. Add `ANSIBLE_BASE_URL` to the `env` block in your MCP client config.
-
-**`ValueError: Authentication is required`**
-
-You need to set either `ANSIBLE_TOKEN` or both `ANSIBLE_USERNAME` and `ANSIBLE_PASSWORD`.
-
-### Connection problems
-
-**SSL certificate error**
-
-TLS verification is on by default. If your AWX instance uses a certificate from a private/internal CA or a self-signed certificate, set `ANSIBLE_CA_BUNDLE` to the CA/certificate's PEM file path - this keeps verification enabled while trusting it. Only as a last resort (e.g. you can't obtain the CA certificate), set `ANSIBLE_SSL_VERIFY` to `"false"` (the string, not a boolean); this disables verification entirely and the server logs a warning. See [TLS verification](docs/security.md#tls--certificate-verification) for details.
-
-**Connection refused / timeout**
-
-- Verify `ANSIBLE_BASE_URL` is correct
-- Confirm the AWX instance is running
-- Check firewall and network settings
-
-### MCP schema error
-
-**`Does not adhere to MCP server configuration schema`**
-
-All values in the `env` block must be **strings**. Use `"false"` instead of `false`.
-
-### Permission errors
-
-**403 Forbidden**
-
-The API token or user account doesn't have permission for that resource. Ask your AWX administrator to assign the appropriate role.
-
-### Debugging
-
-Set the log level to `DEBUG` to see detailed API request and response logs:
-
-```json
-"ANSIBLE_LOG_LEVEL": "DEBUG"
-```
-
----
+[Troubleshooting guide](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/troubleshooting.md)
 
 ## Contributing
 
-Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on how to submit issues, propose changes, and open pull requests.
+Contributions are welcome. Please read [CONTRIBUTING.md](https://github.com/lycorp-jp/awx-mcp/blob/main/CONTRIBUTING.md) for guidelines on how to submit issues, propose changes, and open pull requests.
 
 ## Code of Conduct
 
-This project follows the [Code of Conduct](CODE_OF_CONDUCT.md). By participating you agree to abide by its terms.
+This project follows the [Code of Conduct](https://github.com/lycorp-jp/awx-mcp/blob/main/CODE_OF_CONDUCT.md). By participating you agree to abide by its terms.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for a history of notable changes.
+See [CHANGELOG.md](https://github.com/lycorp-jp/awx-mcp/blob/main/CHANGELOG.md) for a history of notable changes.
 
 ## Security Policy
 
-For vulnerability disclosure, the threat model, and security history, see [SECURITY.md](SECURITY.md).
+For vulnerability disclosure, the threat model, and security history, see [SECURITY.md](https://github.com/lycorp-jp/awx-mcp/blob/main/SECURITY.md).
 
 ---
 
@@ -844,4 +623,4 @@ For vulnerability disclosure, the threat model, and security history, see [SECUR
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) for details.
+Apache License 2.0. See [LICENSE](https://github.com/lycorp-jp/awx-mcp/blob/main/LICENSE) for details.

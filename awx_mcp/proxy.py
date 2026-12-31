@@ -48,6 +48,7 @@ from mcp.types import (
     TextContent,
 )
 
+from .presets import NORMAL_WRITE_TOOLS
 from .settings import Settings, configure_settings, get_settings
 from .tls_config import resolve_ssl_verify
 from .usage import record_proxy_tool_call
@@ -158,15 +159,32 @@ def _create_proxy(
     Resource/prompt failures propagate as JSON-RPC errors, never content strings.
     Subscriptions and change notifications are not advertised or relayed.
     """
+    settings = get_settings()
+    selected = frozenset(settings.tools) if settings.tools is not None else None
+    if selected is not None and settings.read_only:
+        selected -= NORMAL_WRITE_TOOLS
 
     async def list_tools(
         _ctx: ServerRequestContext[Any, Any], params: PaginatedRequestParams | None
     ) -> ListToolsResult:
-        return await upstream.list_tools(params=params)
+        result = await upstream.list_tools(params=params)
+        if selected is not None:
+            result.tools = [tool for tool in result.tools if tool.name in selected]
+        return result
 
     async def call_tool(
         _ctx: ServerRequestContext[Any, Any], params: CallToolRequestParams
     ) -> CallToolResult | InputRequiredResult:
+        if selected is not None and params.name not in selected:
+            return CallToolResult(
+                is_error=True,
+                content=[
+                    TextContent(
+                        type="text",
+                        text=f"Tool '{params.name}' is disabled by the custom preset.",
+                    )
+                ],
+            )
         return await _relay_tool_call(
             upstream,
             params.name,
@@ -216,6 +234,8 @@ def _create_proxy(
         )
 
     info, capabilities = initialized.server_info, initialized.capabilities
+    relay_resources = capabilities.resources is not None and selected is None
+    relay_prompts = capabilities.prompts is not None and selected is None
     return Server(
         "awx-mcp-proxy",
         version=package_version(),
@@ -224,15 +244,11 @@ def _create_proxy(
         website_url=info.website_url,
         on_list_tools=list_tools if capabilities.tools is not None else None,
         on_call_tool=call_tool if capabilities.tools is not None else None,
-        on_list_resources=list_resources
-        if capabilities.resources is not None
-        else None,
-        on_list_resource_templates=(
-            list_templates if capabilities.resources is not None else None
-        ),
-        on_read_resource=read_resource if capabilities.resources is not None else None,
-        on_list_prompts=list_prompts if capabilities.prompts is not None else None,
-        on_get_prompt=get_prompt if capabilities.prompts is not None else None,
+        on_list_resources=list_resources if relay_resources else None,
+        on_list_resource_templates=list_templates if relay_resources else None,
+        on_read_resource=read_resource if relay_resources else None,
+        on_list_prompts=list_prompts if relay_prompts else None,
+        on_get_prompt=get_prompt if relay_prompts else None,
     )
 
 

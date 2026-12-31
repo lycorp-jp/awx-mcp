@@ -30,7 +30,7 @@ settings and keeps application credentials isolated. Always wait for child
 processes to exit so pytest-cov can combine their records. No additional source
 exclusions are used to reach the gate. Coverage.py's default exclusion of the
 existing `@overload` type declarations remains in effect, as listed in the JSON
-report's `excluded_lines`. All 35 source modules are measured.
+report's `excluded_lines`. All source modules are measured.
 
 CI uploads combined `coverage.xml` and `coverage.json` for each Python version
 as `coverage-python-<version>` artifacts, retained for 14 days even on test
@@ -104,6 +104,10 @@ remain part of the full CI checks below.
    changing files.
 6. Add a user-visible entry under `## [Unreleased]` in `CHANGELOG.md` and run
    all checks in the next section before opening a PR.
+
+When adding a tool to a role preset, review each endpoint and HTTP method
+against the supported AWX source. Check model or view permissions for the
+intended role, then update `awx_mcp/presets.py` and its registration tests.
 
 ## Submitting a PR
 

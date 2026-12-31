@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlparse
 
+from .presets import ACCESS_MODES, PRESET_NAMES, allows_tool
+
 
 @dataclass(frozen=True)
 class EnvSpec:
@@ -63,6 +65,22 @@ ENV_VARS: tuple[EnvSpec, ...] = (
         None,
         "Comma-separated tool modules, or all.",
         "toolsets",
+    ),
+    EnvSpec(
+        "AWX_MCP_PRESET",
+        "preset",
+        None,
+        "AWX role preset (normal, custom, auditor, administrator).",
+    ),
+    EnvSpec(
+        "AWX_MCP_TOOLS",
+        "tools",
+        None,
+        "Comma-separated names for the custom preset.",
+        "tools",
+    ),
+    EnvSpec(
+        "AWX_MCP_ACCESS", "access", None, "Role preset access: read (default) or write."
     ),
     EnvSpec("AWX_MCP_HOST", "host", "127.0.0.1", "Central server bind address."),
     EnvSpec("AWX_MCP_PORT", "port", 8000, "Central server bind port.", "int"),
@@ -152,6 +170,10 @@ def parse_toolsets(value: str) -> tuple[str, ...] | None:
     return tuple(dict.fromkeys(parts))
 
 
+def parse_tools(value: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(name.strip() for name in value.split(",")))
+
+
 def _parse(spec: EnvSpec, value: str) -> Any:
     if spec.kind == "bool":
         normalized = value.strip().lower()
@@ -169,6 +191,8 @@ def _parse(spec: EnvSpec, value: str) -> Any:
             raise ValueError(f"{spec.name} must be an integer.") from exc
     if spec.kind == "toolsets":
         return parse_toolsets(value)
+    if spec.kind == "tools":
+        return parse_tools(value)
     return value or None
 
 
@@ -184,6 +208,9 @@ class Settings:
     enable_credential_management: bool = _DEFAULTS["enable_credential_management"]
     read_only: bool = _DEFAULTS["read_only"]
     toolsets: tuple[str, ...] | None = _DEFAULTS["toolsets"]
+    preset: str | None = _DEFAULTS["preset"]
+    access: str | None = _DEFAULTS["access"]
+    tools: tuple[str, ...] | None = _DEFAULTS["tools"]
     host: str = _DEFAULTS["host"]
     port: int = _DEFAULTS["port"]
     stateless_http: bool = _DEFAULTS["stateless_http"]
@@ -219,6 +246,37 @@ class Settings:
             raise ValueError("auth_mode must be static or passthrough.")
         if self.transport not in {"stdio", "sse", "streamable-http", "proxy"}:
             raise ValueError("Unknown transport.")
+        if self.preset is not None and self.preset not in PRESET_NAMES:
+            raise ValueError(
+                "AWX_MCP_PRESET must be normal, custom, auditor, or administrator."
+            )
+        if self.access is not None and self.access not in ACCESS_MODES:
+            raise ValueError("AWX_MCP_ACCESS must be read or write.")
+        if self.tools is not None:
+            if self.preset not in (None, "custom"):
+                raise ValueError(
+                    "AWX_MCP_TOOLS is only available with the custom preset."
+                )
+            if not self.tools or not all(self.tools):
+                raise ValueError(
+                    "AWX_MCP_TOOLS must contain non-empty comma-separated tool names."
+                )
+            unknown = sorted(
+                name for name in self.tools if not allows_tool("normal", name)
+            )
+            if unknown:
+                raise ValueError(
+                    "Tools outside the normal preset: " + ", ".join(unknown)
+                )
+            object.__setattr__(self, "preset", "custom")
+        if self.preset == "custom" and self.tools is None:
+            raise ValueError("The custom preset requires --tools or AWX_MCP_TOOLS.")
+        if self.access is not None and self.preset is None:
+            object.__setattr__(self, "preset", "normal")
+        if self.preset == "auditor" and self.access == "write":
+            raise ValueError("The auditor preset supports read access only.")
+        if self.preset is not None and self.access != "write":
+            object.__setattr__(self, "read_only", True)
 
     @classmethod
     def from_env(
@@ -262,6 +320,10 @@ class Settings:
                 raise ValueError(
                     "--toolsets/AWX_MCP_TOOLSETS is not supported with --remote. "
                     "Configure toolsets on the central --serve server."
+                )
+            if self.preset not in (None, "custom"):
+                raise ValueError(
+                    "Configure --preset/--access on the central --serve server."
                 )
             return
         if not self.base_url:

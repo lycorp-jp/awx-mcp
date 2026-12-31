@@ -104,6 +104,20 @@ sse 트랜스포트(`awx-mcp --serve --sse`)의 경우 `"type": "sse"`와 `/sse`
 
 > **보안 (중요):** `--serve` 모드에서는 각 요청이 호출자 본인의 AWX 토큰으로 인증되며, AWX RBAC이 사용자별로 적용됩니다. 그 토큰이 요청 헤더로 전달되므로 전송 구간을 보호해야 합니다: 프로세스 내 TLS(`AWX_MCP_TLS_ENABLE`)를 활성화하거나 인증 기능을 갖춘 TLS 리버스 프록시로 서버 앞단을 감싸고, 방화벽으로 포트 접근을 제한하세요. 서버는 기본적으로 `127.0.0.1`에 바인드되며, TLS 없이 비로컬 주소에 바인드하면 경고를 로깅합니다.
 
+## AWX 역할 프리셋
+
+로컬 또는 중앙 서버에서 `--preset normal`, `--preset auditor`, `--preset administrator`을 선택합니다. 프리셋 기본값은 `--access read`입니다. `--access write` 모드에는 해당 프리셋의 읽기와 쓰기 도구가 포함됩니다. 접근 모드만 지정하면 `normal` 프리셋을 사용합니다. 환경 변수로는 `AWX_MCP_PRESET`, `AWX_MCP_ACCESS`를 사용합니다.
+
+| 프리셋 | Read | Write | 범위 |
+|---|---:|---:|---|
+| `normal` | 30 | 36 | 일반 조회, Job과 Workflow 실행·취소·재실행 |
+| `auditor` | 69 | 선택 불가 | 시스템 감사인 또는 시스템 관리자의 조회 |
+| `administrator` | 69 | 141 | 시스템 관리자의 조회와 변경. Credential 관리 opt-in으로 쓰기 도구 4개 추가 가능 |
+
+도구 범위는 AWX 24.6.1의 URL, HTTP method와 권한 코드를 기준으로 검토했습니다. MCP 서버는 감사와 관리자 프리셋에서 목록 조회와 실행 전에 `/api/v2/me/`로 역할을 확인합니다. 토큰 Scope와 대상 리소스의 권한은 AWX가 적용합니다. 기존 Toolset 선택과 서버 read-only 설정은 프리셋 범위를 더 좁힙니다. 원격 사용자는 프리셋을 설정한 중앙 서버 엔드포인트를 선택합니다. 자세한 근거는 [영문 배포 가이드](deployment.md#awx-role-presets)를 참조하세요.
+
+`--preset custom --tools list_jobs,get_job_stdout`로 normal 프리셋에서 필요한 Tool만 선택할 수 있습니다. `--remote`에서도 같은 옵션을 쓸 수 있고 중앙 서버의 Tool 범위와 AWX 권한이 적용됩니다.
+
 ## 읽기 전용 경계와 replica 구성
 
 중앙 서버에 `AWX_MCP_READ_ONLY=true`를 설정하면 쓰기/파괴적 도구를 전역적으로 제거합니다. 프록시의 설정은 `X-AWX-Read-Only`를 전달하여 해당 호출자만 제한합니다. 클라이언트를 제어하는 호출자가 헤더를 생략할 수 있으므로 프록시 설정은 자발적인 제한입니다. 접근 권한은 AWX RBAC와 서버 측 정책으로 강제하세요.

@@ -1,175 +1,247 @@
 # AWX MCP Server
 
-MCP クライアントから AWX の失敗したジョブや実行ログを確認し、呼び出し元の AWX 権限で自動化を管理できます。ローカルの stdio プロセスとして実行するか、ユーザーごとのトークンを渡す中央サーバーとして共有できます。
+MCP クライアントから AWX を操作できます。ローカル stdio サーバーと共有 Streamable HTTP サーバーは、どちらも呼び出し元の AWX 権限で動作します。
 
-![CI](https://github.com/lycorp-jp/awx-mcp/actions/workflows/ci.yml/badge.svg)
-![CodeQL](https://github.com/lycorp-jp/awx-mcp/actions/workflows/codeql.yml/badge.svg)
-![OpenSSF Scorecard workflow](https://github.com/lycorp-jp/awx-mcp/actions/workflows/scorecard.yml/badge.svg)
-![Release](https://img.shields.io/github/v/release/lycorp-jp/awx-mcp)
-![Python](https://img.shields.io/badge/Python-≥3.10-3776AB?logo=python&logoColor=white)
+[![CI](https://github.com/lycorp-jp/awx-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/lycorp-jp/awx-mcp/actions/workflows/ci.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/lycorp-jp/awx-mcp/codeql.yml?branch=main&label=CodeQL)](https://github.com/lycorp-jp/awx-mcp/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://img.shields.io/github/actions/workflow/status/lycorp-jp/awx-mcp/scorecard.yml?branch=main&label=OpenSSF%20Scorecard)](https://github.com/lycorp-jp/awx-mcp/actions/workflows/scorecard.yml)
+[![Release](https://img.shields.io/github/v/release/lycorp-jp/awx-mcp)](https://github.com/lycorp-jp/awx-mcp/releases)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/License-Apache_2.0-blue)
 ![MCP Tools](https://img.shields.io/badge/MCP_Tools-145-blue)
-![AWX](https://img.shields.io/badge/AWX-tested_24.6.1-EE0000?logo=redhat&logoColor=white)
+![AWX API v2 / 24.6.1 reference](https://img.shields.io/badge/AWX_API_v2-24.6.1_reference-EE0000?logo=redhat&logoColor=white)
 
-[English](README.md) | [한국어](README.ko.md)
-
-現在は Git リポジトリからインストールできます。**PyPI には公開しません**。初回 release、GHCR イメージ、MCP Registry への公開は未実施のため、Release badge は release なしと表示される場合があります。
+[English](https://github.com/lycorp-jp/awx-mcp/blob/main/README.md) | [한국어](https://github.com/lycorp-jp/awx-mcp/blob/main/README.ko.md)
 
 ## クイックスタート
 
-まず uv をインストールしてください: https://docs.astral.sh/uv/
+各コマンドを実行するホストに [uv](https://docs.astral.sh/uv/) をインストールしてください。
 
-自分の AWX URL とトークンを設定します。以下はトークンをコマンドに直接記述せず、環境変数で渡す読み取り専用の設定です。
+### For Admin (awx-mcp server)
+
+`normal` プリセットの読み取りモードで共有サーバーを起動します。既定の待受先は `127.0.0.1:8000` です。
 
 ```bash
-export ANSIBLE_BASE_URL="https://awx.example.com/"
-export ANSIBLE_TOKEN="REPLACE_WITH_YOUR_AWX_TOKEN"
-export AWX_MCP_READ_ONLY=true
-claude mcp add --scope project awx \
-  -e 'ANSIBLE_BASE_URL=${ANSIBLE_BASE_URL}' \
-  -e 'ANSIBLE_TOKEN=${ANSIBLE_TOKEN}' \
-  -e 'AWX_MCP_READ_ONLY=${AWX_MCP_READ_ONLY}' \
-  -- uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp
+ANSIBLE_BASE_URL=https://awx.example.com/ \
+  uvx --from awx-mcp==1.1.0 awx-mcp --serve --preset normal
 ```
 
-`AWX_MCP_READ_ONLY=true` は任意の初期設定です。書き込みツールが必要で、AWX ロールにも権限がある場合に解除してください。サーバープロセスは MCP クライアントから起動します。Claude Desktop などの設定は [MCPクライアント連携](#mcpクライアント連携) を参照してください。
+公開した `/mcp` エンドポイントを利用者に共有します。各リクエストは呼び出し元の AWX トークンを使用します。
 
-単一引用符により `.mcp.json` に `${VAR}` 参照をそのまま保存します。環境変数を設定したシェルから Claude Code を起動してください。環境変数の展開: https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcpjson
+### For User (awx-mcp Client)
 
-## 読み取り専用 fixture デモ
+クライアントの環境変数 `ANSIBLE_TOKEN` に個人の AWX トークンを設定し、例の URL を管理者から案内されたエンドポイントに置き換えます。
 
-![Read-only MCP fixture demo](docs/demo.gif)
+- [Codex](#codex) は TOML 設定を読み込みます。
+- [Claude Code](#claude-code) はプロジェクトの `.mcp.json` を読み込みます。
 
-GIF はローカルの fake AWX fixture に対する実際の MCP `list_jobs(status="failed")` と `get_job_stdout(job_id=42)` 呼び出しを示します。データとトークンはすべて架空です。実際の AWX 運用環境や LLM 会話の録画ではなく、MCP プロトコルの動作を再現したデモです。
-
-[実行記録](docs/demo.txt) · [再現方法](docs/demo.tape)
-
-## 目次
-
-- [クイックスタート](#クイックスタート)
-- [読み取り専用 fixture デモ](#読み取り専用-fixture-デモ)
-- [前提条件](#前提条件)
-- [アーキテクチャ](#アーキテクチャ)
-- [互換性](#互換性)
-- [機能](#機能)
-- [インストール](#インストール)
-- [デプロイモード](#デプロイモード)
-- [設定](#設定)
-- [Credential Management (opt-in)](#credential-management-opt-in)
-- [MCPクライアント連携](#mcpクライアント連携)
-- [使用例](#使用例)
-- [Resource と runbook prompt](#resource-と-runbook-prompt)
-- [ツール一覧](#ツール一覧)
-- [トラブルシューティング](#トラブルシューティング)
-- [コントリビューション](#コントリビューション)
-- [行動規範](#行動規範)
-- [変更履歴](#変更履歴)
-- [セキュリティポリシー](#セキュリティポリシー)
-- [ライセンス](#ライセンス)
-
----
-
-## 前提条件
-
-- アクセス可能な AWX インスタンスとそのベース URL（REST API v2）、および適切な権限を持つ API トークン（またはユーザー名 + パスワード）
-- uv: https://docs.astral.sh/uv/（`uvx` を提供し、クローンなしで git リポジトリから直接サーバーを実行できます）
-
----
-
-## アーキテクチャ
-
-```mermaid
-flowchart LR
-    User([ユーザー])
-    LLM[LLM<br/>Claude / GPT など]
-    MCP[MCP Client<br/>Claude Desktop<br/>Claude Code<br/>Cline など]
-    AWX_MCP["AWX MCP Server<br/>(awx-mcp)<br/>145 ツール (デフォルト 141 + opt-in 4)"]
-    AWX[AWX<br/>REST API v2]
-
-    User -- 自然言語リクエスト --> LLM
-    LLM -- ツール選択 & 呼び出し --> MCP
-    MCP -- "STDIO / SSE / HTTP" --> AWX_MCP
-    AWX_MCP -- HTTPS --> AWX
-
-    style AWX_MCP fill:#1a73e8,color:#fff
-    style AWX fill:#ee0000,color:#fff
-```
-
-> LLM がユーザーのリクエストを解析して適切な MCP ツールを選択し、AWX MCP サーバーが AWX REST API を呼び出して結果を返します。
-
-> ローカルクライアントには stdio、新しいリモートデプロイには Streamable HTTP を推奨します。SSE は既存クライアント向けの legacy 互換 transport として維持します（`--serve --sse`、`/sse`）。
-
----
+クライアントを起動し、最近失敗した AWX ジョブの一覧を取得してください。
 
 ## 互換性
 
-| コンポーネント | サポート |
-|--------------|---------|
-| AWX | 24.6.1（REST API v2） |
-| Python | ≥ 3.10 |
-| MCP トランスポート | STDIO、SSE、Streamable HTTP |
-| サーバーバージョン | AWX とは独立した SemVer（`MAJOR.MINOR.PATCH`）を使い、現在の開発バージョンは `1.0.0` です。公開インターフェースの互換性を壊す変更は MAJOR、互換性のある機能追加は MINOR、互換性のある修正は PATCH を上げます。Release tag は `vMAJOR.MINOR.PATCH` 形式です。開発バージョンの表記は tag の存在を意味しません。 |
-| その他の AWX / Ansible Tower バージョン | この表の検証対象ではありません。導入前に利用するインスタンスで確認してください。 |
-
----
+| コンポーネント | 基準 |
+|----------------|------|
+| AWX REST API v2 | [AWX 24.6.1](https://github.com/ansible/awx/releases/tag/24.6.1) のソースタグを基に、プリセットの API ルートと権限を確認しています。CI では AWX の模擬 HTTP 応答を使って連携を検証します。 |
+| Python | 3.10 以降。CI は 3.10 から 3.13 で実行します。 |
+| MCP トランスポート | stdio と Streamable HTTP。従来の SSE には `--serve --sse` と `/sse` を使用します。 |
 
 ## 機能
 
-| 機能 | 利点 |
+| 機能 | 説明 |
 |------|------|
-| AWX の 20 領域を扱う 145 ツール | インベントリ、ジョブ、ワークフロー、プロジェクト、RBAC、システム状態を 1 つの MCP クライアントで確認できます。 |
-| ローカル stdio と中央 `--serve` | 個人用プロセス、または呼び出し元ごとの AWX トークンを使う共有サーバーを選べます。 |
-| `AWX_MCP_READ_ONLY=true` | 起動時に読み取りツールだけを公開します。AWX RBAC も適用されます。 |
-| 名前フィルターとページネーション | 名前でリソースを検索し、クライアントに返すレコード数を制限できます。 |
-| トークンキャッシュ | ローカルでユーザー名とパスワードを使う場合、サーバーが生成した OAuth2 トークンを再利用します。 |
-| TLS と任意のファイルログ | 通信中の認証情報を保護します。中央サーバーは呼び出し元ごとの利用ログと HTTP アクセス JSONL を stdout に出力し、ファイルログも追加できます。 |
-
-デフォルトでは 141 ツールが有効です。認証情報/ユーザー書き込みツール 4 個は明示的な opt-in が必要です。その他のツールも機密のインベントリ変数、ジョブ出力、アカウント情報を返す場合があります。書き込みの有効化前に [Credential Management](#credential-management-opt-in) と [セキュリティガイド](docs/security.ja.md) を確認してください。
-
----
+| AWX REST API v2 向け MCP ツール 145 個 | ジョブ、インベントリー、ワークフロー、プロジェクトなどを確認、管理できます。 |
+| 利用者向けプリセット | `normal`、`auditor`、`administrator`、`custom` を選択できます。 |
+| stdio と Streamable HTTP | ローカルプロセスまたは共有エンドポイントに接続します。 |
+| 読み取り専用 | `AWX_MCP_READ_ONLY=true` でサーバーまたはプロキシのセッションを読み取り専用にします。 |
+| サーバーとクライアントを一つのパッケージで提供 | `--serve` は中央サーバー、`--remote` はクライアント側の stdio プロキシを起動します。 |
+| サーバーの利用状況 | 中央サーバーは利用者ごとのツール利用記録と HTTP アクセスログを JSONL で標準出力に出します。 |
 
 ## インストール
 
-パッケージの配布元は GitHub です。現在は main branch を使うか、`@<commit-sha-or-existing-ref>` を追加して実在する revision を選択してください。初回 release 前に release tag があるとは仮定しません。
+### For Admin (awx-mcp server)
+
+上のコマンドは [PyPI](https://pypi.org/project/awx-mcp/) から指定バージョンをインストールします。パッケージの公開前に公式 Git ソースから実行する場合は、次のコマンドに同じ起動オプションを付けます。
 
 ```bash
-uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp
+uvx --from 'git+https://github.com/lycorp-jp/awx-mcp@main' awx-mcp
 ```
 
-`uvx` はリポジトリを取得、ビルドしてキャッシュします。main branch のキャッシュを更新する場合は一度 `--refresh` を追加してください。開発時は `uv run --directory /path/to/awx-mcp awx-mcp --stdio` を使います。その環境の `awx-mcp --version` でインストール済みバージョンを確認できます。
+HTTP での直接接続、レプリカ、サーバー運用については[デプロイガイド](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/deployment.ja.md)を参照してください。ローカルイメージは `docker build -t awx-mcp:local .` で作成できます。
 
-### Docker / Podman
+### For User (awx-mcp Client)
 
-現在はローカル checkout からコンテナをビルドできます。イメージの既定コマンドは中央 HTTP サーバーを起動するため、以下の stdio 実行では `--stdio` を明示してください。
+以下の例は共有サーバーに読み取り専用で接続します。ローカル stdio を使う場合は `ANSIBLE_BASE_URL` を設定し、`--remote <URL>` を `--stdio --preset normal` に変更します。
+
+<a name="codex"></a>
+
+<details open>
+<summary>Codex</summary>
+
+`~/.codex/config.toml`
+
+```toml
+[mcp_servers.awx]
+command = "uvx"
+args = ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"]
+env_vars = ["ANSIBLE_TOKEN"]
+```
+
+</details>
+
+<a name="claude-code"></a>
+
+<details>
+<summary>Claude Code</summary>
+
+`.mcp.json`
+
+```json
+{
+  "mcpServers": {
+    "awx": {
+      "command": "uvx",
+      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${ANSIBLE_TOKEN}"}
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>GitHub Copilot</summary>
+
+`~/.copilot/mcp-config.json`
+
+```json
+{
+  "mcpServers": {
+    "awx": {
+      "type": "stdio",
+      "tools": ["*"],
+      "command": "uvx",
+      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${ANSIBLE_TOKEN}"}
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>OpenCode</summary>
+
+`opencode.jsonc`
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "awx": {
+        "type": "local",
+        "command": ["uvx", "--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+        "environment": {"ANSIBLE_TOKEN": "{env:ANSIBLE_TOKEN}"}
+      }
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Cline</summary>
+
+`cline_mcp_settings.json`
+
+```json
+{
+  "mcpServers": {
+    "awx": {
+      "command": "uvx",
+      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${env:ANSIBLE_TOKEN}"}
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Cursor</summary>
+
+`.cursor/mcp.json`
+
+```json
+{
+  "mcpServers": {
+    "awx": {
+      "command": "uvx",
+      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${env:ANSIBLE_TOKEN}"}
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>agy cli (Gemini)</summary>
+
+`ANSIBLE_TOKEN` を設定した環境で `agy` を起動します。
 
 ```bash
-docker build -t awx-mcp:local .
-docker run -i --rm -e ANSIBLE_BASE_URL -e ANSIBLE_TOKEN -e AWX_MCP_READ_ONLY awx-mcp:local --stdio
+agy mcp add awx -- uvx --from awx-mcp==1.1.0 awx-mcp \
+  --remote https://awx-mcp.example.com/mcp --read-only
 ```
 
-値は環境変数で渡し、MCP stdio に `-t` は使用しないでください。GHCR イメージと tag を使うコマンドは初回 release 公開後に案内します。複数ユーザーの HTTP、プロキシ、TLS、replica の設定は [デプロイガイド](docs/deployment.ja.md) を参照してください。
+</details>
 
----
+## 設定
 
-## デプロイモード
+環境変数は値を使用するプロセスに設定します。AWX の **User Profile** > **Tokens** > **Add** で個人トークンを発行します。参照には Read スコープを、書き込みには Write スコープと対象の AWX 権限を使用します。
 
-| コマンド | モード | 認証 |
-|---------|--------|------|
-| `awx-mcp` / `awx-mcp --stdio` | ローカル stdio | 自分の AWX トークン、またはユーザー名/パスワード |
-| `awx-mcp --remote <URL>` | 中央サーバーへのローカルプロキシ | 自分の AWX トークンのみ |
-| `awx-mcp --serve` | 中央 Streamable HTTP サーバー | 各リクエストの呼び出し元トークン |
+| Settings | Description | Example |
+|----------|-------------|---------|
+| `ANSIBLE_BASE_URL` (required) | ローカルサーバーと中央サーバーが使用する AWX のベース URL です。 | `https://awx.example.com/`<ul><li><code>https://awx.example.com/</code> は HTTPS URL。</li><li><code>http://127.0.0.1:8052/</code> はローカル HTTP インスタンス。</li><li><code>awx.example.com</code> のようにホスト名だけを指定すると HTTPS URL になります。</li></ul> |
+| `ANSIBLE_TOKEN` (required for proxy) | プロキシまたはローカル認証に使用する個人の AWX API トークンです。 | `your-awx-token`<ul><li>参照用の Read スコープ。</li><li>AWX 権限で許可された書き込み用の Write スコープ。</li></ul> |
+| `ANSIBLE_USERNAME` (required for local password auth) | ローカルのパスワード認証に使用する AWX ユーザー名です。 | `awx-operator`<ul><li><code>ANSIBLE_PASSWORD</code> と組み合わせる AWX アカウント名。</li></ul> |
+| `ANSIBLE_PASSWORD` (required for local password auth) | ローカル認証に使用する AWX アカウントのパスワードです。 | `your-awx-password`<ul><li><code>ANSIBLE_USERNAME</code> で指定したアカウントのパスワード。</li></ul> |
+| `AWX_MCP_REMOTE_URL` (required for proxy if `--remote` is omitted) | プロキシが接続する中央サーバーの Streamable HTTP エンドポイントです。 | `https://awx-mcp.example.com/mcp`<ul><li><code>https://awx-mcp.example.com/mcp</code> は共有サーバー。</li><li><code>http://127.0.0.1:8000/mcp</code> はローカルサーバー。</li></ul> |
+| `AWX_MCP_PRESET` (optional) | AWX のロールやカスタムのツールプリセットを選びます。 | `normal`<ul><li><code>normal</code> は日常の運用。</li><li><code>auditor</code> はシステム全体の読み取り監査。</li><li><code>administrator</code> はシステム管理。</li><li><code>custom</code> はツールの個別選択。</li></ul> |
+| `AWX_MCP_ACCESS` (optional) | 選択したプリセットのアクセスモードを指定します。 | `read`<ul><li><code>read</code> は既定値で、<code>auditor</code> が使用できるモードです。</li><li><code>write</code> は <code>normal</code>、<code>custom</code>、<code>administrator</code> の許可された書き込みも含めます。</li></ul> |
+| `AWX_MCP_TOOLS` (required for `custom` if `--tools` is omitted) | カスタムプリセットで使用するツール名をカンマ区切りで指定します。 | `list_jobs,get_job,get_job_events,get_job_stdout`<details><summary>選択できるツール</summary><ul><li><strong>読み取り</strong> <ul><li><code>groups</code>: <code>get_group</code>, <code>list_groups</code></li><li><code>hosts</code>: <code>get_host</code>, <code>list_hosts</code></li><li><code>inventories</code>: <code>get_inventory</code>, <code>list_inventories</code></li><li><code>job_templates</code>: <code>get_job_template</code>, <code>get_job_template_survey</code>, <code>list_job_templates</code></li><li><code>jobs</code>: <code>get_job</code>, <code>get_job_events</code>, <code>get_job_host_summaries</code>, <code>get_job_stdout</code>, <code>list_jobs</code></li><li><code>projects</code>: <code>get_project</code>, <code>list_project_playbooks</code>, <code>list_projects</code></li><li><code>schedules</code>: <code>get_schedule</code>, <code>list_schedules</code></li><li><code>system</code>: <code>get_ansible_version</code></li><li><code>workflow_jobs</code>: <code>get_workflow_approval</code>, <code>get_workflow_job</code>, <code>list_workflow_approvals</code>, <code>list_workflow_job_nodes</code>, <code>list_workflow_jobs</code></li><li><code>workflow_templates</code>: <code>get_workflow_template</code>, <code>get_workflow_template_node</code>, <code>get_workflow_template_survey</code>, <code>list_workflow_template_nodes</code>, <code>list_workflow_templates</code></li></ul></li><li><strong>書き込み</strong> <ul><li><code>job_templates</code>: <code>launch_job</code></li><li><code>jobs</code>: <code>cancel_job</code>, <code>relaunch_job</code></li><li><code>workflow_jobs</code>: <code>cancel_workflow_job</code>, <code>relaunch_workflow_job</code></li><li><code>workflow_templates</code>: <code>launch_workflow</code></li></ul></li></ul></details> |
+| `AWX_MCP_TOOLSETS` (optional) | ローカルサーバーや中央サーバーに登録するモジュールを絞ります。 | `jobs,job_templates`<details><summary>選択できるモジュール</summary><ul><li><code>all</code> (既定値)</li><li><code>ad_hoc</code></li><li><code>credentials</code></li><li><code>execution_environments</code></li><li><code>groups</code></li><li><code>hosts</code></li><li><code>instances</code></li><li><code>inventories</code></li><li><code>job_templates</code></li><li><code>jobs</code></li><li><code>labels</code></li><li><code>notifications</code></li><li><code>organizations</code></li><li><code>projects</code></li><li><code>rbac</code></li><li><code>schedules</code></li><li><code>system</code></li><li><code>teams</code></li><li><code>users</code></li><li><code>workflow_jobs</code></li><li><code>workflow_templates</code></li></ul></details> |
+| `AWX_MCP_READ_ONLY` (optional) | サーバーの書き込みツールを除外するか、プロキシセッションを読み取り専用にします。 | `true`<ul><li><code>true</code>, <code>1</code>, <code>yes</code>, <code>on</code> は読み取り専用を有効にします。</li><li><code>false</code>, <code>0</code>, <code>no</code>, <code>off</code> または空文字列は、選択したプリセットとサーバー側の権限に従います。既定値は <code>false</code> です。</li></ul> |
+| `AWX_MCP_HOST` (optional) | 中央サーバーの待受アドレスです。 | `127.0.0.1`<ul><li><code>127.0.0.1</code> は既定の IPv4 ループバックアドレス。</li><li><code>::1</code> は IPv6 ループバックアドレス。</li><li>サーバーが待ち受け可能な IP アドレスまたはホスト名。</li></ul> |
+| `AWX_MCP_PORT` (optional) | 中央サーバーの待受ポートです。 | `8000`<ul><li><code>8000</code> が既定値。</li><li><code>1</code> から <code>65535</code> までの整数。例は <code>8443</code>。</li></ul> |
+| `AWX_MCP_STATELESS_HTTP` (optional) | 中央サーバーでステートレスな Streamable HTTP を有効にします。 | `false`<ul><li><code>true</code>, <code>1</code>, <code>yes</code>, <code>on</code> はステートレス HTTP。</li><li><code>false</code>, <code>0</code>, <code>no</code>, <code>off</code> または空文字列はステートフル HTTP。既定値は <code>false</code> です。</li></ul> |
+| `AWX_HTTP_TIMEOUT_READ` (optional) | AWX の HTTP 応答を読み取るタイムアウトを秒で指定します。 | `90`<ul><li><code>90</code> 秒が既定値。</li><li><code>30</code> や <code>120</code> などの正の整数。</li></ul> |
+| `ANSIBLE_LOG_LEVEL` (optional) | 診断ログのレベルを指定します。 | `INFO`<ul><li><code>NOTSET</code></li><li><code>DEBUG</code></li><li><code>INFO</code>（既定値）</li><li><code>WARNING</code> または <code>WARN</code></li><li><code>ERROR</code></li><li><code>CRITICAL</code> または <code>FATAL</code></li></ul> |
+| `AWX_MCP_USAGE_LOG_FILE` (optional) | ツール利用記録を JSONL ファイルにも出力します。 | `/var/log/awx-mcp/usage.jsonl`<ul><li>書き込み可能な絶対パス、または <code>./usage.jsonl</code> のような相対パス。</li></ul> |
+| `AWX_MCP_USAGE_USER` (optional) | プロキシのローカルツール利用記録にラベルを付けます。 | `operator`<ul><li><code>on-call</code> などの文字列。既定値は <code>local</code> です。</li></ul> |
+| `AWX_MCP_ACCESS_LOG_FILE` (optional) | 中央サーバーの HTTP アクセスログを JSONL ファイルにも出力します。 | `/var/log/awx-mcp/access.jsonl`<ul><li>書き込み可能な絶対パス、または <code>./access.jsonl</code> のような相対パス。</li></ul> |
+| `AWX_MCP_SERVER_LOG_FILE` (optional) | 診断ログをファイルにも出力します。 | `/var/log/awx-mcp/server.log`<ul><li>書き込み可能な絶対パス、または <code>./server.log</code> のような相対パス。</li></ul> |
+| `AWX_MCP_SERVER_LOG_FORMAT` (optional) | 診断ログファイルの形式を指定します。 | `json`<ul><li><code>plain</code> は既定のテキスト形式。</li><li><code>json</code> は構造化ログ形式。</li></ul> |
+| `AWX_MCP_LOG_BACKUP_COUNT` (optional) | 日次ローテーションしたログファイルの保持数を指定します。 | `7`<ul><li><code>7</code> が既定値。</li><li><code>0</code> はローテーション済みの全ファイルを保持します。</li><li><code>14</code> などの正の整数は保持するファイル数です。</li></ul> |
 
-中央サーバーは静的な AWX 認証情報を無視します。TLS でトークンを保護し、ネットワークアクセスを制限してください。`--host` と `--port` は環境変数より優先されます。[デプロイ例、直接 HTTP 接続、replica 設定](docs/deployment.ja.md) と [TLS およびログ](docs/security.ja.md) を参照してください。
+## TLS
 
-### Toolset の選択と読み取り専用モード
+- **中央サーバーへの接続。** 認証を行う TLS リバースプロキシ、またはプロセス内 TLS で呼び出し元のトークンを保護します。プロセス内 TLS は `AWX_MCP_TLS_ENABLE` を `true` に設定し、`AWX_MCP_TLS_CERT` と `AWX_MCP_TLS_KEY` に PEM ファイルのパスを指定します。暗号化された鍵には `AWX_MCP_TLS_KEY_PASSWORD` を使用します。
+- **サーバーまたはプロキシからの接続。** `ANSIBLE_SSL_VERIFY` の既定値は `true` です。プライベート CA や証明書の検証エラーには、`ANSIBLE_CA_BUNDLE` に CA の PEM ファイルを指定します。サーバーは AWX、プロキシは中央エンドポイントの証明書を検証します。
 
-`--toolsets jobs,job_templates` または `AWX_MCP_TOOLSETS` で公開するツールを選択します。CLI オプションが環境変数より優先され、既定値は `all` です。不明な名前や空の選択は起動時に拒否されます。`--serve` では全呼び出し元に適用されます。`--remote` では一部の toolset の選択を拒否するため、中央サーバー側で設定してください。
+## Credential Management (opt-in)
 
-`--read-only` と `AWX_MCP_READ_ONLY=true` のいずれかを設定すると読み取り専用になります。ローカルと中央サーバーでは読み取りツールだけを公開します。プロキシは `X-AWX-Read-Only: true` を転送し、そのセッションを制限します。既定では AWX RBAC が許可する書き込みを含めて 141 ツールを公開します。
+既定のカタログには 141 個のツールが登録されます。ツールの選択と AWX 権限が許可する環境で `AWX_MCP_ENABLE_CREDENTIAL_MANAGEMENT` を `true` に設定すると、`create_credential`、`update_credential`、`create_user`、`update_user` を使用できます。
 
-```bash
-awx-mcp --toolsets jobs,job_templates --read-only
-```
+これらのツールは Form-mode elicitation で機密情報を入力します。入力内容がクライアントやログに残る可能性があるため、信頼できる隔離されたローカル環境でのみ有効にしてください。[セキュリティポリシー](https://github.com/lycorp-jp/awx-mcp/blob/main/SECURITY.md)
+
+<details>
+<summary>モジュール別のツール数</summary>
 
 <!-- TOOLSET_SUMMARY:BEGIN -->
 <!-- Generated by scripts/gen_tool_docs.py. Do not edit by hand. -->
@@ -198,317 +270,68 @@ awx-mcp --toolsets jobs,job_templates --read-only
 | `workflow_templates` | 17 | 17 |
 <!-- TOOLSET_SUMMARY:END -->
 
----
+</details>
 
-## 設定
+## プリセット
 
-環境変数で AWX 接続情報を設定します。MCP クライアント設定の `env` ブロックに直接記述してください。
+ローカルサーバーまたは中央サーバーで `--preset` を指定します。既定値は `--access read` です。プリセットと呼び出し元の AWX 権限が書き込みを許可する場合は、サーバーで `--access write` を指定できます。
 
-### 必須
+| プリセット | アクセス | 対象 |
+|------------|----------|------|
+| `normal` | 読み取り、書き込み | ジョブ、ワークフロー、インベントリー、プロジェクトを参照します。書き込みモードでは、既存テンプレートの起動やジョブのキャンセル、再起動もできます。 |
+| `auditor` | 読み取り | AWX の System Auditor または System Administrator が監査ログとシステム情報を参照します。 |
+| `administrator` | 読み取り、書き込み | AWX の System Administrator がコントローラーを管理します。 |
+| `custom` | 読み取り、書き込み | normal カタログから個別のツールを選びます。プロキシ接続では中央サーバーのツールとアクセス制限が適用されます。 |
 
-| 変数 | 説明 | 例 |
-|------|------|-----|
-| `ANSIBLE_BASE_URL` | AWX インスタンス URL（末尾の `/` は任意） | `https://awx.example.com` |
+### custom
 
-### 認証（どちらか一方を選択）
+`custom` を選択し、有効にするツール名をカンマ区切りで `AWX_MCP_TOOLS` または `--tools` に指定します。以下はジョブの参照、イベント、標準出力に使うツールです。
 
-**方法 1: API トークン（推奨）**
-
-AWX UI で事前に作成したトークンを使います。AWX の方針により期限切れや失効が発生します。必要最小限の権限と scope を選び、必要に応じて更新してください。
-
-| 変数 | 説明 |
-|------|------|
-| `ANSIBLE_TOKEN` | 事前生成済みの API トークン |
-
-> AWX UI で作成: ユーザープロフィール > トークン > 追加。読み取り専用なら Read scope、書き込みが必要な場合だけ Write を選びます。AWX RBAC もアクセスを制限します。
-
-**方法 2: ユーザー名 + パスワード**
-
-サーバーが自動的に OAuth2 トークンを生成してキャッシュします。
-
-| 変数 | 説明 |
-|------|------|
-| `ANSIBLE_USERNAME` | AWX ユーザー名 |
-| `ANSIBLE_PASSWORD` | AWX パスワード |
-
-### オプション
-
-| 変数 | デフォルト | 説明 |
-|------|-----------|------|
-| `ANSIBLE_SSL_VERIFY` | `true` | TLS 証明書検証（`true`/`false`）。検証は**デフォルトで有効**です。`false` にすると検証が無効になります（**非推奨（危険）** - 警告がログに出力されます。CA バンドルを持たない開発/自己署名環境でのみ使用してください）。 |
-| `ANSIBLE_CA_BUNDLE` | 未設定 | 検証が有効な場合に信頼するカスタム CA バンドル/自己署名証明書（PEM）へのパス。検証を無効にせずに、プライベート CA を使用する AWX インスタンスへ接続できます。パスが存在しない場合、サーバーは起動時に即座に失敗します。 |
-| `ANSIBLE_LOG_LEVEL` | `INFO` | ログレベル（`DEBUG`、`INFO`、`WARNING`、`ERROR`） |
-| `AWX_HTTP_TIMEOUT_READ` | `90` | AWX API リクエスト 1 件あたりの読み取りタイムアウト（秒）。低速な AWX で大きな `get_job_stdout` / `get_job_events` 呼び出しがタイムアウトする場合に増やします。 |
-| `AWX_MCP_ENABLE_CREDENTIAL_MANAGEMENT` | `false` | Form mode elicitation で機密データを収集する 4 つの認証情報/ユーザー書き込みツールを有効化するか。[Credential Management (opt-in)](#credential-management-opt-in) を参照。 |
-| `AWX_MCP_TOOLSETS` | `all` | ツールモジュール名をカンマで区切ります。`--toolsets` が優先されます。`--serve` ではサーバー全体に適用し、`--remote` では一部の toolset の選択を拒否します。 |
-| `AWX_MCP_READ_ONLY` | `false` | 読み取り専用モード。`--serve` の中央サーバーでは、`true` にするとすべての書き込み/破壊的ツールがグローバルに登録解除されます(ユーザー側で再有効化はできません)。`--remote` プロキシモードでは、`true` はそのユーザーのセッションのみを制限します(プロキシが `X-AWX-Read-Only` を送信し、サーバーはその呼び出し元の書き込み呼び出しを拒否します)。あくまで自己制限としての機能です - [デプロイモード](docs/deployment.ja.md) を参照。 |
-| `AWX_MCP_REMOTE_URL` | 未設定 | プロキシモード用の中央サーバー URL(`--remote <URL>` と同等。フラグの方が優先されます)。 |
-| `AWX_MCP_HOST` | `127.0.0.1` | `--serve` サーバーのバインドホスト。`--host` で上書きされます。 |
-| `AWX_MCP_PORT` | `8000` | `--serve` サーバーのバインドポート。`--port` で上書きされます。 |
-| `AWX_MCP_TLS_ENABLE` | `false` | `true` にすると、`--serve` サーバーがプロセス内で HTTPS を配信します（uvicorn）。呼び出し元のトークンがリクエストヘッダーで送信されるため、強く推奨されます。 |
-| `AWX_MCP_TLS_CERT` | 未設定 | サーバー TLS 証明書（PEM）へのパス。`AWX_MCP_TLS_ENABLE=true` の場合に必須で、パスが存在しない/見つからない場合はサーバーが起動時に即座に失敗します。 |
-| `AWX_MCP_TLS_KEY` | 未設定 | サーバー TLS 秘密鍵（PEM）へのパス。TLS が有効な場合に必須です。 |
-| `AWX_MCP_TLS_KEY_PASSWORD` | 未設定 | 秘密鍵が暗号化されている場合のパスワード。任意。 |
-| `AWX_MCP_STATELESS_HTTP` | `false` | ステートレス streamable-http モード。各リクエストが自己完結し、プロセスにセッションごとの状態を保持しません。単純なラウンドロビン型ロードバランサーの背後で複数の `--serve` レプリカを運用する場合に必要です（そうしないと、あるレプリカで作成されたセッションが別のレプリカにルーティングされた際に 404 になります）。デフォルト（off）では、単一インスタンス / sse 構成のステートフルなセッション動作がそのまま維持されます。 |
-| `AWX_MCP_USAGE_LOG_FILE` | 未設定 | `--remote` プロキシを含むすべてのモードで任意に設定する、ローテーション付き JSON Lines 利用ログファイルへのパス。MCP ツール呼び出しごとに 1 件の JSON ドキュメント（`@timestamp`、`type`、`user`、`tool`、`params`（マスキングされた呼び出し引数）、`trace_id`、`server_version`、`success`、`latency_ms`、`auth_mode`、`transport`、`awx_host`、失敗時の `error{type,message}`）が記録されます。中央 `--serve` モード（`streamable-http` または `sse`）ではツールと内部 API の利用記録が常に stdout に出力され、このパスはファイル出力を追加します。未設定で利用ログが無効になるのは、ローカル stdio とプロキシモードだけです。[詳細利用ログ](docs/security.ja.md#詳細利用ログ) を参照してください。 |
-| `AWX_MCP_USAGE_USER` | 未設定 | プロキシのローカル利用ログで `user` フィールドに使うラベル（プロキシモードにはユーザー名を解決する AWX アクセスがないため、デフォルトは `local`）。 |
-| `AWX_MCP_ACCESS_LOG_FILE` | 未設定 | `--serve` サーバーで任意に追加する JSON Lines アクセスログファイルへのパス。このパスが未設定でも、受信したすべての HTTP リクエストは stdout に記録されます（クライアント IP、メソッド、パス、ステータス、レイテンシ）。ファイルは利用ログと同様に、毎日深夜（UTC）にローテーションします。`--serve` モードでのみ有効で、ローカル stdio と `--remote` プロキシにはインバウンド HTTP ソケットがありません。 |
-| `AWX_MCP_SERVER_LOG_FILE` | 未設定 | サーバー診断ログファイルへのパス。既存の stderr 診断・エラー出力をそのままファイルにも記録します。未設定の場合は stderr のみで、ファイルは作成されません。 |
-| `AWX_MCP_SERVER_LOG_FORMAT` | `plain` | サーバー診断ログの形式: `plain` または `json`。 |
-| `AWX_MCP_LOG_BACKUP_COUNT` | `7` | ローテーションしたログファイルの保持数。両方のログファイルは毎日 UTC 深夜 0 時に日付サフィックス付きでローテーションされます。 |
-
-### TLS / 証明書検証
-
-TLS 証明書検証は既定で有効です。プライベート CA は `ANSIBLE_CA_BUNDLE` で信頼させてください。`--remote` ではこの検証設定は AWX ではなく中央サーバーに適用されます。ネットワークに公開する中央サーバーには TLS とアクセス制限が必要です。中央 `--serve` モード（`streamable-http` または `sse`）は利用/アクセス JSONL を常に stdout に出力します。ファイル設定はローテーション付きのファイル出力を追加し、stdout 出力を無効にはしません。ローカル stdio と `--remote` プロキシでは stdout を MCP メッセージ専用に使い、利用ファイルログはパスを設定した場合だけ記録します。診断ログは既定で stderr に出力します。コンテナーやプラットフォームのログ収集基盤は stdout/stderr を収集できます。[TLS、ログフィールド、マスキングの限界、replica の注意事項](docs/security.ja.md) を参照してください。
-
----
-
-## Credential Management (opt-in)
-
-`create_credential`、`update_credential`、`create_user`、`update_user` は **Form mode elicitation** でパスワードや認証情報入力を収集するため、既定では登録されません。その他のツールもジョブ stdout やインベントリ変数などの機密データを返す場合があります。
-
-有効化するには以下を設定してください:
-
-```bash
-AWX_MCP_ENABLE_CREDENTIAL_MANAGEMENT=true
-```
-
-Form mode elicitation は MCP 仕様の観点で機密データに対して非準拠の状態です。クライアント側のロギングやその他の中間システムによってレスポンスが露出する可能性があります。信頼できる隔離された環境でのみ使用してください。また、`--serve` とは**併用しないでください**（共有ネットワークデプロイでは、ローカル stdio プロセスの場合よりリスクが悪化します）。脅威モデルと開示ポリシーの詳細については [SECURITY.md](./SECURITY.md) を参照してください。
-
----
-
-## MCPクライアント連携
-
-### Claude Desktop
-
-`claude_desktop_config.json` に以下を追加します:
-
-```json
-{
-  "mcpServers": {
-    "awx": {
-      "command": "uvx",
-      "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp", "awx-mcp"],
-      "env": {
-        "ANSIBLE_BASE_URL": "https://awx.example.com/",
-        "ANSIBLE_TOKEN": "your_api_token"
-      }
-    }
-  }
-}
-```
-
-### Claude Code（CLI）
-
-```bash
-claude mcp add awx \
-  -e ANSIBLE_BASE_URL=https://awx.example.com/ \
-  -e ANSIBLE_TOKEN=your_api_token \
-  -- uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp
-```
-
-### Cursor
-
-以下のリンクは**読み取り専用の設定テンプレート**を追加します。接続設定はまだ完了しません。起動前に Cursor の MCP 設定で `REPLACE_WITH_YOUR_AWX_HTTPS_URL` と `REPLACE_WITH_YOUR_AWX_TOKEN` を**両方とも置換してください**。この設定を version control に含めないでください。
-
-cursor://anysphere.cursor-deeplink/mcp/install?name=awx&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL2x5Y29ycC1qcC9hd3gtbWNwIiwiYXd4LW1jcCJdLCJlbnYiOnsiQU5TSUJMRV9CQVNFX1VSTCI6IlJFUExBQ0VfV0lUSF9ZT1VSX0FXWF9IVFRQU19VUkwiLCJBTlNJQkxFX1RPS0VOIjoiUkVQTEFDRV9XSVRIX1lPVVJfQVdYX1RPS0VOIiwiQVdYX01DUF9SRUFEX09OTFkiOiJ0cnVlIn19
-
-公式の形式: https://cursor.com/docs/mcp/install-links
-
-### VS Code (native MCP)
-
-`.vscode/mcp.json` またはユーザー MCP 設定に追加します。VS Code が URL とトークンの入力を求め、トークン入力は非表示になります。`env` の参照は以下の `inputs` に対応します。
-
-```json
-{
-  "inputs": [
-    {
-      "id": "awx-url",
-      "type": "promptString",
-      "description": "AWX HTTPS ベース URL"
-    },
-    {
-      "id": "awx-token",
-      "type": "promptString",
-      "description": "AWX API トークン",
-      "password": true
-    }
-  ],
-  "servers": {
-    "awx": {
-      "type": "stdio",
-      "command": "uvx",
-      "args": [
-        "--from",
-        "git+https://github.com/lycorp-jp/awx-mcp",
-        "awx-mcp"
-      ],
-      "env": {
-        "ANSIBLE_BASE_URL": "${input:awx-url}",
-        "ANSIBLE_TOKEN": "${input:awx-token}",
-        "AWX_MCP_READ_ONLY": "true"
-      }
-    }
-  }
-}
-```
-
-設定リファレンス: https://code.visualstudio.com/docs/agents/reference/mcp-configuration
-
-### Cline（VS Code）
-
-MCP サーバー設定に以下を追加します:
-
-```json
-{
-  "awx": {
-    "command": "uvx",
-    "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp", "awx-mcp"],
-    "env": {
-      "ANSIBLE_BASE_URL": "https://awx.example.com/",
-      "ANSIBLE_TOKEN": "your_api_token"
-    }
-  }
-}
-```
-
-### 中央サーバーへの接続
-
-自分の AWX トークンで stdio プロキシ、または直接 Streamable HTTP 接続を使います。プロキシには `ANSIBLE_TOKEN` が必要ですが `ANSIBLE_BASE_URL` は不要です。ユーザー名/パスワード認証はローカルモードのみです。[プロキシ/直接 HTTP の完全な設定と TLS 要件](docs/deployment.ja.md) を参照してください。
-
----
+`list_jobs,get_job,get_job_events,get_job_stdout`
 
 ## 使用例
 
-MCP クライアント（Claude など）に自然言語でリクエストすると、サーバーが適切なツールを呼び出します。
+### normal
 
-### インベントリ管理
+起動の例には書き込みモードと対象のジョブテンプレートに対する実行権限が必要です。
 
-```
-「Production インベントリのホスト一覧を表示して」
-→ list_hosts(inventory_id=1)
+```text
+### 例 1
+ジョブ 42 の状態と最新のイベント 5 件を表示してください。
 
-「web-server-01 を Production インベントリに追加して」
-→ create_host(name="web-server-01", inventory_id=1)
-
-「DB サーバーを database グループにまとめて」
-→ create_group(...) + add_host_to_group(...)
+### 例 2
+実行権限のある Daily Inventory Check ジョブテンプレートを探し、起動時の入力項目を表示してください。私が確認したら起動してジョブ ID を知らせてください。
 ```
 
-### ジョブ実行とモニタリング
+### auditor
 
-```
-「Deploy App ジョブテンプレートを実行して」
-→ launch_job(template_id=5)
+```text
+### 例 1
+AWX のアクティビティストリームから最新のインベントリー変更 20 件を確認し、変更者、時刻、変更内容をまとめてください。
 
-「さっき実行したジョブの状態を確認して」
-→ get_job(job_id=123)
-
-「ジョブの実行ログを表示して」
-→ get_job_stdout(job_id=123)
-
-「失敗したジョブを再実行して」
-→ relaunch_job(job_id=123)
+### 例 2
+AWX ダッシュボードからコントローラー全体のジョブとインベントリーの集計を表示してください。
 ```
 
-### プロジェクト & SCM
+### administrator
 
-```
-「すべてのプロジェクトを最新の状態に同期して」
-→ list_projects() + sync_project(project_id=...) を繰り返し実行
+どちらの例も AWX の System Administrator 権限と書き込みモードが必要です。
 
-「my-project にあるプレイブック一覧を表示して」
-→ list_project_playbooks(project_id=3)
-```
+```text
+### 例 1
+Platform Sandbox 組織が存在するか確認してください。存在しない場合は設定案を表示し、私が確認したら作成してください。
 
-### ワークフロー
-
-```
-「デプロイワークフローを実行して、承認が必要なら承認して」
-→ launch_workflow(template_id=10)
-→ list_workflow_approvals() → approve_workflow(approval_id=...)
-
-「ワークフロー実行結果で失敗したノードを確認して」
-→ list_workflow_job_nodes(workflow_job_id=50)
+### 例 2
+Shared Automation 実行環境が存在するか確認してください。私が確認したら registry.example.com/awx/ee:1.1.0 をグローバルな実行環境として登録し、ID を知らせてください。
 ```
 
-### RBAC & ユーザー管理
+## リソースと運用プロンプト
 
-```
-「developer チームに Production インベントリの読み取り権限を付与して」
-→ list_object_roles(...) + grant_role_to_team(role_id=..., team_id=...)
+`resources/templates/list` で読み取り専用のリソーステンプレートを取得できます。`prompts/list` から失敗ジョブの調査、変更前のインベントリー確認、プロジェクト同期の点検に使うプロンプトを探せます。custom プロキシは選択したツールを公開します。
 
-「新しいユーザー john を作成して DevOps チームに追加して」
-→ create_user(...) + grant_role_to_user(...)
-```
+## ツール
 
-### システム管理
-
-```
-「AWX のバージョンとクラスターの状態を確認して」
-→ get_ansible_version() + list_instances()
-
-「90 日以上前のジョブ記録を削除して」
-→ list_system_job_templates() → launch_system_job(template_id=..., extra_vars='{"days": 90}')
-```
-
----
-
-## Resource と runbook prompt
-
-ローカル stdio、中央 HTTP/SSE サーバー、stdio proxy は同じ読み取り専用 resource と runbook prompt を公開します。Toolset の選択はこれらの capability にも適用されます。読み取り専用モードでも利用できます。中央サーバーは各リクエストの呼び出し元トークンと AWX 権限で resource を読み取り、サーバーの認証情報には切り替えません。
-
-`resources/templates/list` で 5 つの URI template を確認し、読み取りツールで取得した ID を指定してください。各 resource は ID で指定するため、`resources/list` は空の一覧を返します。
-
-| URI template | 内容 | 必要な toolset |
-|---|---|---|
-| `awx://jobs/{id}` | Job の詳細、`application/json` | `jobs` |
-| `awx://jobs/{id}/stdout` | Job の実行出力、`text/plain` | `jobs` |
-| `awx://inventories/{id}` | Inventory の詳細、`application/json` | `inventories` |
-| `awx://inventory-sources/{id}` | Inventory source の詳細、`application/json` | `inventories` |
-| `awx://projects/{id}` | Project の詳細、`application/json` | `projects` |
-
-Runbook は `prompts/list` と `prompts/get` で取得します。必要な toolset がすべて有効な場合にのみ公開されます。Prompt の生成時に AWX は呼び出されません。生成される指示は読み取りの確認手順を案内し、書き込みの前にユーザーの明示的な確認を求めます。
-
-| Prompt | 必須引数 | 読み取りの確認手順 | 必要な toolset |
-|---|---|---|---|
-| `failed_job_triage` | `job_id` | 状態、stdout、event、host ごとの結果を確認 | `jobs` |
-| `pre_change_inventory_check` | `inventory_id` | Inventory、host、group、source の状態を確認 | `inventories`, `hosts`, `groups` |
-| `project_sync_review` | `project_id` | SCM revision、sync 履歴、ログ、playbook を確認 | `projects` |
-
-初期化済みの Python MCP `ClientSession` では次のように呼び出します。
-
-```python
-await session.read_resource("awx://jobs/42/stdout")
-await session.get_prompt("failed_job_triage", {"job_id": "42"})
-```
-
-Proxy は upstream の pagination、resource の内容と metadata を保持します。Resource の購読と変更通知は中継しません。
-
-## ツール一覧
-
-合計 **145 個**のツールを 20 モジュールで提供します。デフォルトでは 141 個が登録され、以下の **opt-in** とマークされた 4 つは `AWX_MCP_ENABLE_CREDENTIAL_MANAGEMENT=true` の場合のみ公開されます（[Credential Management (opt-in)](#credential-management-opt-in) 参照）。
-
-### 名前で検索する
-
-名前を持つコレクションを扱うすべての `list_*` ツールは、任意の名前引数を受け取ります。
-AWX が**サーバーサイド**で大文字小文字を区別しない部分一致として適用するため、
-コレクションをページ送りせずに 1 回の呼び出しで名前を ID に解決できます。
-
-```
-list_job_templates(template_name="deploy")      -> "deploy" に一致するテンプレートのみ
-list_projects(project_name="platform")          -> "platform" に一致するプロジェクトのみ
-```
-
-引数名はリソースに応じて決まります（`project_name`、`inventory_name`、
-`credential_name` など）。`list_hosts` と `list_instances` は `hostname`、
-`list_users` は `username` を使用します。引数を省略した場合は従来どおり全件を
-一覧します。
-
-名前フィルターを持たないものが 2 種類あります。`list_roles` は、AWX がロール名を
-保存せず role フィールドから導出するためフィルターできません。実行記録の一覧
-（`list_jobs`、`list_project_updates` など）は、名前ではなくステータスと親
-テンプレートで照会します。
+利用できるツールは、プリセット、Toolset、AWX 権限によって決まります。
 
 <details>
 <summary><strong>145個すべてのツールを表示</strong></summary>
@@ -516,7 +339,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 <!-- TOOL_TABLES:BEGIN -->
 <!-- Generated by scripts/gen_tool_docs.py. Do not edit by hand. -->
 
-### `ad_hoc` (3 tools, 3 default)
+### `ad_hoc` (3 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -524,19 +347,19 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `get_ad_hoc_command` | Read | Get details for one AWX ad hoc command. |
 | `run_ad_hoc_command` | Write | Run an AWX ad hoc command. |
 
-### `credentials` (7 tools, 5 default)
+### `credentials` (7 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
 | `copy_credential` | Write | Copy an AWX credential. |
-| `create_credential` | Write (opt-in) | Create an AWX credential. |
+| `create_credential` | Write | Create an AWX credential. |
 | `delete_credential` | Write | Delete an AWX credential. |
 | `get_credential` | Read | Get details for one AWX credential. |
 | `list_credential_types` | Read | List AWX credential types. |
 | `list_credentials` | Read | List AWX credentials. |
-| `update_credential` | Write (opt-in) | Update AWX credential metadata or inputs. |
+| `update_credential` | Write | Update AWX credential metadata or inputs. |
 
-### `execution_environments` (5 tools, 5 default)
+### `execution_environments` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -546,7 +369,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `list_execution_environments` | Read | List AWX execution environments. |
 | `update_execution_environment` | Write | Update an AWX execution environment. |
 
-### `groups` (7 tools, 7 default)
+### `groups` (7 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -558,7 +381,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `remove_host_from_group` | Write | Remove AWX host membership from a group. |
 | `update_group` | Write | Update AWX group metadata and variables. |
 
-### `hosts` (5 tools, 5 default)
+### `hosts` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -568,7 +391,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `list_hosts` | Read | List AWX hosts. |
 | `update_host` | Write | Update AWX host metadata and variables. |
 
-### `instances` (4 tools, 4 default)
+### `instances` (4 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -577,7 +400,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `list_instance_groups` | Read | List AWX instance groups. |
 | `list_instances` | Read | List AWX cluster instances. |
 
-### `inventories` (14 tools, 14 default)
+### `inventories` (14 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -596,7 +419,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `update_inventory` | Write | Update AWX inventory metadata. |
 | `update_inventory_source` | Write | Update an existing AWX inventory source. |
 
-### `job_templates` (13 tools, 13 default)
+### `job_templates` (13 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -614,7 +437,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `set_job_template_survey` | Write | Set the survey spec for an AWX job template. |
 | `update_job_template` | Write | Update an existing AWX job template. |
 
-### `jobs` (7 tools, 7 default)
+### `jobs` (7 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -626,14 +449,14 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `list_jobs` | Read | List AWX regular playbook jobs, optionally filtered by status. |
 | `relaunch_job` | Write | Relaunch a completed or failed AWX regular playbook job. |
 
-### `labels` (2 tools, 2 default)
+### `labels` (2 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
 | `create_label` | Write | Create an AWX label in an organization. |
 | `list_labels` | Read | List AWX labels. |
 
-### `notifications` (3 tools, 3 default)
+### `notifications` (3 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -641,7 +464,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `list_notification_templates` | Read | List AWX notification templates. |
 | `test_notification_template` | Write | Send a test event through an AWX notification template. |
 
-### `organizations` (5 tools, 5 default)
+### `organizations` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -651,7 +474,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `list_organizations` | Read | List AWX organizations. |
 | `update_organization` | Write | Update an AWX organization. |
 
-### `projects` (11 tools, 11 default)
+### `projects` (11 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -667,7 +490,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `sync_project` | Write | Start an AWX project SCM sync. |
 | `update_project` | Write | Update AWX project metadata and SCM settings. |
 
-### `rbac` (7 tools, 7 default)
+### `rbac` (7 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -679,7 +502,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `revoke_role_from_team` | Write | Revoke an AWX role from a team. |
 | `revoke_role_from_user` | Write | Revoke an AWX role from a user. |
 
-### `schedules` (5 tools, 5 default)
+### `schedules` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -689,7 +512,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `list_schedules` | Read | List AWX schedules, optionally filtered by template. |
 | `update_schedule` | Write | Update an AWX schedule. |
 
-### `system` (9 tools, 9 default)
+### `system` (9 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -703,7 +526,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `list_system_job_templates` | Read | List AWX system job templates for maintenance operations. |
 | `list_system_jobs` | Read | List AWX system job executions. |
 
-### `teams` (5 tools, 5 default)
+### `teams` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -713,17 +536,17 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `list_teams` | Read | List AWX teams, optionally scoped to an organization. |
 | `update_team` | Write | Update an AWX team. |
 
-### `users` (5 tools, 3 default)
+### `users` (5 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
-| `create_user` | Write (opt-in) | Create an AWX user account. |
+| `create_user` | Write | Create an AWX user account. |
 | `delete_user` | Write | Delete an AWX user account. |
 | `get_user` | Read | Get details for one AWX user. |
 | `list_users` | Read | List AWX users. |
-| `update_user` | Write (opt-in) | Update an AWX user account. |
+| `update_user` | Write | Update an AWX user account. |
 
-### `workflow_jobs` (11 tools, 11 default)
+### `workflow_jobs` (11 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -739,7 +562,7 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 | `list_workflow_jobs` | Read | List AWX workflow orchestration runs, optionally filtered by status. |
 | `relaunch_workflow_job` | Write | Relaunch a completed or failed AWX workflow orchestration run. |
 
-### `workflow_templates` (17 tools, 17 default)
+### `workflow_templates` (17 tools)
 
 | Tool | Access | Summary |
 |------|--------|---------|
@@ -764,72 +587,28 @@ list_projects(project_name="platform")          -> "platform" に一致するプ
 
 </details>
 
----
-
 ## トラブルシューティング
 
-### サーバーが起動しない
-
-**`ValueError: ANSIBLE_BASE_URL environment variable is required`**
-
-環境変数が設定されていません。MCP クライアント設定の `env` ブロックに `ANSIBLE_BASE_URL` を追加してください。
-
-**`ValueError: Authentication is required`**
-
-`ANSIBLE_TOKEN` または `ANSIBLE_USERNAME` + `ANSIBLE_PASSWORD` のいずれかを設定する必要があります。
-
-### 接続できない
-
-**SSL 証明書エラー**
-
-TLS 検証はデフォルトで有効です。AWX インスタンスがプライベート/内部 CA が発行した証明書、または自己署名証明書を使用している場合は、`ANSIBLE_CA_BUNDLE` にその CA/証明書の PEM ファイルパスを設定してください - 検証を有効にしたまま、その証明書を信頼できます。CA 証明書が入手できないなど最後の手段としてのみ、`ANSIBLE_SSL_VERIFY` を `"false"`（文字列）に設定してください。この場合、検証が完全に無効化され、サーバーが警告をログに出力します。詳細は [TLS 証明書検証](docs/security.ja.md#tls--証明書検証) を参照してください。
-
-**Connection refused / timeout**
-
-- `ANSIBLE_BASE_URL` が正しいか確認してください
-- AWX インスタンスが起動しているか確認してください
-- ファイアウォール/ネットワーク設定を確認してください
-
-### MCP スキーマエラー
-
-**`Does not adhere to MCP server configuration schema`**
-
-`env` ブロックのすべての値は**文字列**である必要があります。`false`（boolean）ではなく `"false"`（文字列）を使用してください。
-
-### 権限エラー
-
-**403 Forbidden**
-
-API トークンまたはユーザーアカウントが該当リソースへの権限を持っていません。AWX 管理者に適切なロールを付与するよう依頼してください。
-
-### デバッグ
-
-ログレベルを `DEBUG` に設定すると、詳細な API リクエスト/レスポンスログを確認できます:
-
-```json
-"ANSIBLE_LOG_LEVEL": "DEBUG"
-```
-
----
+[トラブルシューティングガイド](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/troubleshooting.ja.md)
 
 ## コントリビューション
 
-コントリビューションを歓迎します。Issue の提出、変更の提案、PR のオープン方法については [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。
+コントリビューションを歓迎します。Issue の提出、変更の提案、PR のオープン方法については [CONTRIBUTING.md](https://github.com/lycorp-jp/awx-mcp/blob/main/CONTRIBUTING.md) を参照してください。
 
 ## 行動規範
 
-このプロジェクトは[行動規範](CODE_OF_CONDUCT.md)に従います。参加することで、その条項に同意したものとみなされます。
+このプロジェクトは[行動規範](https://github.com/lycorp-jp/awx-mcp/blob/main/CODE_OF_CONDUCT.md)に従います。参加することで、その条項に同意したものとみなされます。
 
 ## 変更履歴
 
-主な変更の履歴は [CHANGELOG.md](CHANGELOG.md) を参照してください。
+主な変更の履歴は [CHANGELOG.md](https://github.com/lycorp-jp/awx-mcp/blob/main/CHANGELOG.md) を参照してください。
 
 ## セキュリティポリシー
 
-脆弱性の開示、脅威モデル、セキュリティ履歴については [SECURITY.md](SECURITY.md) を参照してください。
+脆弱性の開示、脅威モデル、セキュリティ履歴については [SECURITY.md](https://github.com/lycorp-jp/awx-mcp/blob/main/SECURITY.md) を参照してください。
 
 ---
 
 ## ライセンス
 
-Apache License 2.0 - 詳細は [LICENSE](LICENSE) を参照してください。
+Apache License 2.0 - 詳細は [LICENSE](https://github.com/lycorp-jp/awx-mcp/blob/main/LICENSE) を参照してください。

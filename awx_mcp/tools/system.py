@@ -36,10 +36,8 @@ _ACTIVITY_STREAM_PATHS = {
     "user": "users",
     "team": "teams",
     "execution_environment": "execution_environments",
-    "schedule": "schedules",
-    "notification_template": "notification_templates",
-    "label": "labels",
 }
+_ACTIVITY_STREAM_GLOBAL_ONLY = frozenset({"schedule", "notification_template", "label"})
 
 
 @read_tool
@@ -70,8 +68,15 @@ def list_activity_stream(
         offset: Number of results to skip
         object_type: Object type singular model name (e.g., job_template,
             inventory, project, user). See get_* tools for the matching entity.
-        object_id: Specific object ID to scope the trail to (requires object_type)
+        object_id: Specific object ID to scope the trail to (requires object_type).
+            AWX 24.6.1 provides only the global activity stream for schedules,
+            notification templates, and labels. Use object_type alone for these.
     """
+    if object_id is not None and object_type in _ACTIVITY_STREAM_GLOBAL_ONLY:
+        raise ValueError(
+            f"AWX 24.6.1 has no per-object activity stream for {object_type}. "
+            "Use object_type without object_id."
+        )
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}
 

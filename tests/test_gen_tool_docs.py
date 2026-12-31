@@ -100,18 +100,18 @@ def test_counts_are_checked_against_registry_and_restore_without_rewriting_prose
     snippets = {
         "README.md": (
             "![MCP Tools](https://img.shields.io/badge/MCP_Tools-0-blue)\n"
-            '    AWX_MCP["AWX MCP Server<br/>(awx-mcp)<br/>'
-            '0 tools (0 default + 0 opt-in)"]\n'
+            "| 0 MCP tools for AWX REST API v2 | Example |\n"
+            "The default catalog registers 0 tools. Select a preset to filter it.\n"
             "A historical example mentioned 99 tools.\n"
             "Historical surface: 99 tools (95 default + 4 opt-in).\n"
         ),
         "README.ko.md": (
-            '    AWX_MCP["AWX MCP Server<br/>(awx-mcp)<br/>'
-            '0개 도구 (기본 0 + opt-in 0)"]\n'
+            "| AWX REST API v2용 MCP 도구 0개 | 예시 |\n"
+            "기본 카탈로그에는 도구 0개가 등록됩니다. 프리셋으로 범위를 선택합니다.\n"
         ),
         "README.ja.md": (
-            '    AWX_MCP["AWX MCP Server<br/>(awx-mcp)<br/>'
-            '0 ツール (デフォルト 0 + opt-in 0)"]\n'
+            "| AWX REST API v2 向け MCP ツール 0 個 | 例 |\n"
+            "既定のカタログには 0 個のツールが登録されます。\n"
         ),
     }
     for name, snippet in snippets.items():
@@ -121,20 +121,22 @@ def test_counts_are_checked_against_registry_and_restore_without_rewriting_prose
         "deployment registers 0 of 0 tools and exposes\n"
     )
     (tmp_path / "pyproject.toml").write_text(
-        'description = "MCP server for AWX/Ansible Tower - '
-        '0 tools (0 default + 0 opt-in) for REST API v2"\n'
+        'description = "MCP server and client proxy for AWX REST API v2 with 0 tools"\n'
     )
     assert run_generator(tmp_path).returncode == 0
     assert run_generator(tmp_path, "--check").returncode == 0
     catalog = load_catalog()
     total, default = catalog.total_count, catalog.default_count
     assert f"{default} of {total}" in (tmp_path / "SECURITY.md").read_text()
-    assert (
-        f"{total} tools ({default} default + {total - default} opt-in)"
-        in (tmp_path / "pyproject.toml").read_text()
-    )
-    assert "0개 도구" not in (tmp_path / "README.ko.md").read_text()
-    assert "0 ツール" not in (tmp_path / "README.ja.md").read_text()
+    assert f"with {total} tools" in (tmp_path / "pyproject.toml").read_text()
+    expected_readme_counts = {
+        "README.md": (f"{total} MCP tools", f"registers {default} tools"),
+        "README.ko.md": (f"도구 {total}개", f"도구 {default}개"),
+        "README.ja.md": (f"ツール {total} 個", f"{default} 個のツール"),
+    }
+    for name, counts in expected_readme_counts.items():
+        content = (tmp_path / name).read_text()
+        assert all(count in content for count in counts)
     assert (
         "A historical example mentioned 99 tools."
         in (tmp_path / "README.md").read_text()
@@ -145,9 +147,9 @@ def test_counts_are_checked_against_registry_and_restore_without_rewriting_prose
     )
 
     mutations = {
-        "README.md": (f"{total} tools (", f"{total + 1} tools ("),
+        "README.md": (f"{total} MCP tools", f"{total + 1} MCP tools"),
         "SECURITY.md": (f"of {total} tools", f"of {total + 1} tools"),
-        "pyproject.toml": (f"{total} tools (", f"{total + 1} tools ("),
+        "pyproject.toml": (f"with {total} tools", f"with {total + 1} tools"),
     }
     for name, (current, stale) in mutations.items():
         path = tmp_path / name
@@ -169,7 +171,7 @@ def test_missing_count_document_is_an_error_without_partial_writes(tmp_path, mis
 
 
 def test_catalog_uses_real_schemas_default_gates_and_sorted_toolsets():
-    from scripts.gen_tool_docs import load_catalog, render_tables
+    from scripts.gen_tool_docs import load_catalog, render_summary, render_tables
 
     catalog = load_catalog()
     default = MCPServer("doc-default-test")
@@ -195,7 +197,8 @@ def test_catalog_uses_real_schemas_default_gates_and_sorted_toolsets():
     assert ordering == sorted(ordering)
     rendered = render_tables(catalog)
     assert "| `list_jobs` | Read |" in rendered
-    assert "| `create_credential` | Write (opt-in) |" in rendered
+    assert "| `create_credential` | Write |" in rendered
+    assert "| `credentials` | 5 | 7 |" in render_summary(catalog)
 
 
 @pytest.mark.parametrize(

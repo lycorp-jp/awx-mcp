@@ -6,6 +6,7 @@ Ansible MCP Server - Server Configuration
 MCPServer instance, environment configuration, and logging setup.
 """
 
+import asyncio
 import contextvars
 import json
 import logging
@@ -21,9 +22,11 @@ import urllib3
 from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.shared.exceptions import MCPError
 from mcp.types import ToolAnnotations
 
 from .exceptions import AnsibleAPIError
+from .presets import allows_tool
 from .settings import Settings, configure_settings, get_settings
 from .tls_config import resolve_ssl_verify
 from .usage import instrument_tool, make_timed_rotating_handler
@@ -58,9 +61,46 @@ async def _capture_request_headers(
     headers = getattr(request, "headers", None) if request is not None else None
     token = _request_headers.set(headers)
     try:
+        preset = get_settings().preset
+        if preset in ("auditor", "administrator") and ctx.method in {
+            "tools/list",
+            "tools/call",
+            "resources/list",
+            "resources/read",
+            "resources/templates/list",
+            "prompts/list",
+            "prompts/get",
+        }:
+            await asyncio.to_thread(_verify_preset_account, preset)
         return await call_next(ctx)
     finally:
         _request_headers.reset(token)
+
+
+def _verify_preset_account(preset: str) -> None:
+    """Verify privileged presets using the credentials for the current request."""
+    from .client import get_ansible_client
+
+    try:
+        with get_ansible_client() as client:
+            me = client.request("GET", "/api/v2/me/")
+    except AnsibleAPIError as exc:
+        raise MCPError(
+            -32000, "Could not verify the AWX account for this preset."
+        ) from exc
+
+    accounts = me.get("results", [me]) if isinstance(me, dict) else me
+    if (
+        isinstance(accounts, list)
+        and len(accounts) == 1
+        and isinstance(accounts[0], dict)
+    ):
+        account = accounts[0]
+        if account.get("is_superuser") is True or (
+            preset == "auditor" and account.get("is_system_auditor") is True
+        ):
+            return
+    raise MCPError(-32000, f"The AWX account is not eligible for the {preset} preset.")
 
 
 # Sent to the client in the initialize result. Clients surface it to the model
@@ -448,6 +488,8 @@ def register_tools(target: MCPServer, settings: Settings) -> list[str]:
         spec
         for spec in _REGISTRY
         if (settings.toolsets is None or spec.toolset in settings.toolsets)
+        and allows_tool(settings.preset, spec.func.__name__)
+        and (settings.tools is None or spec.func.__name__ in settings.tools)
         and (not settings.read_only or spec.kind == "read")
         and (settings.enable_credential_management or spec.kind != "credential")
     ]
@@ -472,9 +514,10 @@ def register_capabilities(target: MCPServer, settings: Settings) -> None:
     from .prompts import register_prompts
     from .resources import register_resources
 
-    register_tools(target, settings)
-    register_resources(target, settings)
-    register_prompts(target, settings)
+    names = register_tools(target, settings)
+    preset_tools = frozenset(names) if settings.preset else None
+    register_resources(target, settings, preset_tools)
+    register_prompts(target, settings, preset_tools)
 
 
 def warn_if_exposed(host: str, tls_enabled: bool) -> None:
