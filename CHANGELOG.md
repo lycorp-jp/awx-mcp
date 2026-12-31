@@ -22,6 +22,11 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 - Add optional polling for project update completion and a server-side Job Template
   allowlist for regular Job launches and relaunches.
 
+### Fixed
+- Send the empty SCM type expected by AWX for manual projects on create and update.
+- Reject Job launch verbosity outside 0–5 before sending the request to AWX.
+- Reject negative pagination offsets to avoid returning duplicate rows on the next page.
+
 ## [1.1.0] - 2026-12-31
 
 ### Added

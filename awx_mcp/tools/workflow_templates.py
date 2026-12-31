@@ -11,6 +11,7 @@ from typing import Any
 from ..client import get_ansible_client, handle_pagination
 from ..server import read_tool, write_tool
 from ..utils import OptionalJsonText, parse_json_str, to_json, validate_json_str
+from ._helpers import drop_none
 
 # =============================================================================
 # Workflow Template Management
@@ -147,23 +148,16 @@ def update_workflow_template(
         validate_json_str(extra_vars, "extra_vars")
 
     with get_ansible_client() as client:
-        data: dict[str, Any] = {}
-        if name is not None:
-            data["name"] = name
-        if description is not None:
-            data["description"] = description
-        if extra_vars is not None:
-            data["extra_vars"] = extra_vars
-        if survey_enabled is not None:
-            data["survey_enabled"] = survey_enabled
-        if allow_simultaneous is not None:
-            data["allow_simultaneous"] = allow_simultaneous
-        if inventory is not None:
-            data["inventory"] = inventory
-        if limit is not None:
-            data["limit"] = limit
-        if scm_branch is not None:
-            data["scm_branch"] = scm_branch
+        data = drop_none(
+            name=name,
+            description=description,
+            extra_vars=extra_vars,
+            survey_enabled=survey_enabled,
+            allow_simultaneous=allow_simultaneous,
+            inventory=inventory,
+            limit=limit,
+            scm_branch=scm_branch,
+        )
 
         response = client.request(
             "PATCH", f"/api/v2/workflow_job_templates/{template_id}/", data=data

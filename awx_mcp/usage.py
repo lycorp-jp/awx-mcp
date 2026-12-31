@@ -149,7 +149,7 @@ def _lookup_me_username(token: str | None = None) -> str:
             username = results[0].get("username") or "unknown"
         elif isinstance(me, dict):
             username = me.get("username") or "unknown"
-    except Exception as exc:  # noqa: BLE001 — attribution must never fail a tool
+    except Exception as exc:  # attribution must never fail a tool
         success = False
         error = _error_info(exc)
         logger.debug("usage user resolution failed: %s", exc)
@@ -231,7 +231,7 @@ def _awx_host() -> str:
     try:
         parsed = urlparse(base)
         return parsed.hostname or parsed.netloc or "unknown"
-    except Exception:  # noqa: BLE001
+    except Exception:
         return "unknown"
 
 
@@ -323,7 +323,7 @@ def _safe_params(kwargs: dict[str, Any] | None) -> dict[str, Any] | None:
             continue
         try:
             safe[key] = _redact_value(value)
-        except Exception:  # noqa: BLE001 — logging never affects the tool call
+        except Exception:  # logging never affects the tool call
             safe[key] = "<unserializable>"
     return safe
 
@@ -466,7 +466,7 @@ def _record(
         ):
             payload["client_version"] = client_version
         sink.info(json.dumps(payload, ensure_ascii=False))
-    except Exception as exc:  # noqa: BLE001 — instrumentation never affects tools
+    except Exception as exc:  # instrumentation never affects tools
         logger.debug("usage recording failed: %s", type(exc).__name__)
 
 
@@ -516,7 +516,7 @@ def record_proxy_tool_call(
             params=_safe_params(params),
         )
         sink.info(json.dumps(payload, ensure_ascii=False))
-    except Exception as exc:  # noqa: BLE001 — logging never affects the relay
+    except Exception as exc:  # logging never affects the relay
         logger.debug("proxy usage recording failed: %s", type(exc).__name__)
 
 
@@ -552,7 +552,7 @@ def _record_internal_api(
             endpoint=endpoint,
         )
         sink.info(json.dumps(payload, ensure_ascii=False))
-    except Exception as exc:  # noqa: BLE001 — instrumentation never affects tools
+    except Exception as exc:  # instrumentation never affects tools
         logger.debug("internal-api usage recording failed: %s", type(exc).__name__)
 
 

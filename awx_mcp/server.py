@@ -300,7 +300,7 @@ def get_request_header(name: str) -> str | None:
         return None
     try:
         return headers.get(name)
-    except Exception:  # noqa: BLE001 — header access must never fail a tool
+    except Exception:  # header access must never fail a tool
         return None
 
 

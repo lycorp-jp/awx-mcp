@@ -7,7 +7,6 @@ Project CRUD, SCM sync, playbook listing, and project update monitoring.
 """
 
 from time import monotonic, sleep
-from typing import Any
 
 from ..client import (
     get_ansible_client,
@@ -15,7 +14,7 @@ from ..client import (
 )
 from ..server import read_tool, write_tool
 from ..utils import to_json
-from ._helpers import summarize_results
+from ._helpers import list_resource
 
 _PROJECT_SUMMARY_FIELDS = (
     "id",
@@ -50,17 +49,14 @@ def list_projects(
         summary_only: Keep only IDs, names, status, organization, and SCM details.
     """
     with get_ansible_client() as client:
-        params: dict[str, Any] = {"limit": limit, "offset": offset}
-
-        if project_name and project_name.strip():
-            params["name__icontains"] = project_name.strip()
-
-        envelope = handle_pagination(
-            client, "/api/v2/projects/", params, with_meta=True
+        return list_resource(
+            client,
+            "/api/v2/projects/",
+            limit=limit,
+            offset=offset,
+            name=project_name,
+            summary_fields=_PROJECT_SUMMARY_FIELDS if summary_only else None,
         )
-        if summary_only:
-            envelope = summarize_results(envelope, _PROJECT_SUMMARY_FIELDS)
-        return to_json(envelope)
 
 
 @read_tool
@@ -72,6 +68,12 @@ def get_project(project_id: int) -> str:
     with get_ansible_client() as client:
         project = client.request("GET", f"/api/v2/projects/{project_id}/")
         return to_json(project)
+
+
+def _normalize_scm_type(scm_type: str) -> str:
+    if scm_type not in ("", "git", "hg", "svn", "manual"):
+        raise ValueError("Invalid SCM type. Must be one of: git, hg, svn, manual")
+    return "" if scm_type == "manual" else scm_type
 
 
 @write_tool()
@@ -93,17 +95,16 @@ def create_project(
     Args:
         name: Name of the project
         organization_id: ID of the organization (from list_organizations response)
-        scm_type: SCM type (git, hg, svn, manual)
+        scm_type: SCM type (git, svn, manual or empty string).
+            Legacy hg is unsupported by AWX 24.6.1.
         scm_url: URL for the repository
         scm_branch: Branch/tag/commit to checkout
         credential_id: ID of the credential for SCM access
             (from list_credentials response)
         description: Description of the project
     """
-    if scm_type not in ["", "git", "hg", "svn", "manual"]:
-        raise ValueError("Invalid SCM type. Must be one of: git, hg, svn, manual")
-
-    if scm_type != "manual" and not scm_url:
+    scm_type = _normalize_scm_type(scm_type)
+    if scm_type and not scm_url:
         raise ValueError("SCM URL is required for non-manual SCM types")
 
     with get_ansible_client() as client:
@@ -143,13 +144,14 @@ def update_project(
     Args:
         project_id: ID of the project (from list_projects response)
         name: New name for the project
-        scm_type: New SCM type (git, hg, svn, manual)
+        scm_type: New SCM type (git, svn, manual or empty string).
+            Legacy hg is unsupported by AWX 24.6.1.
         scm_url: New URL for the repository
         scm_branch: New branch/tag/commit to checkout
         description: New description
     """
-    if scm_type is not None and scm_type not in ["", "git", "hg", "svn", "manual"]:
-        raise ValueError("Invalid SCM type. Must be one of: git, hg, svn, manual")
+    if scm_type is not None:
+        scm_type = _normalize_scm_type(scm_type)
 
     with get_ansible_client() as client:
         data = {}
