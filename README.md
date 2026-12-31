@@ -15,7 +15,7 @@ Use AWX from an MCP client through a local stdio server or a shared Streamable H
 
 ## Quick Start
 
-Install [uv](https://docs.astral.sh/uv/) on the host running each command.
+The Quick Start commands use [uv](https://docs.astral.sh/uv/). For a persistent executable, see [uv tool install](#uv-tool-install) or [pip](#pip).
 
 ### For Admin (awx-mcp server)
 
@@ -23,7 +23,7 @@ Start the shared server with the normal preset in read mode. It listens on `127.
 
 ```bash
 ANSIBLE_BASE_URL=https://awx.example.com/ \
-  uvx --from awx-mcp==1.1.0 awx-mcp --serve --preset normal
+  uvx awx-mcp --serve --preset normal --access read
 ```
 
 Give users the published `/mcp` endpoint. Each request uses the caller's AWX token.
@@ -60,7 +60,9 @@ Start your client and ask it to list recent failed AWX jobs.
 
 ### For Admin (awx-mcp server)
 
-The commands above install the versioned package through [PyPI](https://pypi.org/project/awx-mcp/). To run from the project's Git repository before a package is published, substitute this launcher and append the same mode flags.
+`uvx awx-mcp` runs the [PyPI](https://pypi.org/project/awx-mcp/) package and may reuse a cached or installed version. Use `uvx awx-mcp@latest --version` to check the latest available release.
+
+To run from the project's Git repository, use this launcher with the same mode flags.
 
 ```bash
 uvx --from 'git+https://github.com/lycorp-jp/awx-mcp@main' awx-mcp
@@ -68,9 +70,37 @@ uvx --from 'git+https://github.com/lycorp-jp/awx-mcp@main' awx-mcp
 
 See the [deployment guide](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/deployment.md) for direct HTTP clients, replicas, and server operation. You can also build a local image with `docker build -t awx-mcp:local .`.
 
+#### uv tool install
+
+Install the `awx-mcp` executable with uv and use `uv tool upgrade awx-mcp` when you want to update it.
+
+```bash
+uv tool install awx-mcp
+awx-mcp --version
+```
+
+Set `ANSIBLE_BASE_URL` and run `awx-mcp --serve --preset normal --access read` to start the shared server.
+
+#### pip
+
+Install `awx-mcp` from [PyPI](https://pypi.org/project/awx-mcp/) in a virtual environment on the server or client host.
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install awx-mcp
+awx-mcp --version
+```
+
+With the environment active, set `ANSIBLE_BASE_URL` and run `awx-mcp --serve --preset normal`. On Windows, create the environment with `py -3 -m venv .venv` and use `.\.venv\Scripts\python.exe -m pip install awx-mcp`.
+
 ### For User (awx-mcp Client)
 
 The examples use the shared server in read-only mode. For local stdio, set `ANSIBLE_BASE_URL` and replace `--remote <URL>` with `--stdio --preset normal`.
+
+To request the latest available release each time the client launches, use `awx-mcp@latest` as the first argument to `uvx`.
+
+With [uv tool install](#uv-tool-install) or [pip](#pip), replace the `uvx awx-mcp` launcher with the absolute path to the installed executable. `uv tool dir --bin` shows the directory for uv tools. A pip virtual environment places the executable under `.venv/bin/` on macOS and Linux or `.venv\Scripts\` on Windows. Keep `--remote <URL> --read-only` and the client’s `ANSIBLE_TOKEN` setting.
 
 <a name="codex"></a>
 
@@ -82,7 +112,7 @@ The examples use the shared server in read-only mode. For local stdio, set `ANSI
 ```toml
 [mcp_servers.awx]
 command = "uvx"
-args = ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"]
+args = ["awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"]
 env_vars = ["ANSIBLE_TOKEN"]
 ```
 
@@ -100,7 +130,7 @@ env_vars = ["ANSIBLE_TOKEN"]
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "args": ["awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
       "env": {"ANSIBLE_TOKEN": "${ANSIBLE_TOKEN}"}
     }
   }
@@ -121,7 +151,7 @@ env_vars = ["ANSIBLE_TOKEN"]
       "type": "stdio",
       "tools": ["*"],
       "command": "uvx",
-      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "args": ["awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
       "env": {"ANSIBLE_TOKEN": "${ANSIBLE_TOKEN}"}
     }
   }
@@ -141,7 +171,7 @@ env_vars = ["ANSIBLE_TOKEN"]
     "servers": {
       "awx": {
         "type": "local",
-        "command": ["uvx", "--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+        "command": ["uvx", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
         "environment": {"ANSIBLE_TOKEN": "{env:ANSIBLE_TOKEN}"}
       }
     }
@@ -161,7 +191,7 @@ env_vars = ["ANSIBLE_TOKEN"]
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "args": ["awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
       "env": {"ANSIBLE_TOKEN": "${env:ANSIBLE_TOKEN}"}
     }
   }
@@ -180,7 +210,7 @@ env_vars = ["ANSIBLE_TOKEN"]
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "awx-mcp==1.1.0", "awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
+      "args": ["awx-mcp", "--remote", "https://awx-mcp.example.com/mcp", "--read-only"],
       "env": {"ANSIBLE_TOKEN": "${env:ANSIBLE_TOKEN}"}
     }
   }
@@ -195,7 +225,7 @@ env_vars = ["ANSIBLE_TOKEN"]
 Run `agy` from the environment where you set `ANSIBLE_TOKEN`.
 
 ```bash
-agy mcp add awx -- uvx --from awx-mcp==1.1.0 awx-mcp \
+agy mcp add awx -- uvx awx-mcp \
   --remote https://awx-mcp.example.com/mcp --read-only
 ```
 

@@ -8,6 +8,10 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 
 ## [Unreleased]
 
+### Changed
+- Document running and installing the shared server and client proxy from PyPI
+  with uvx, uv tool install, and pip.
+
 ## [1.1.0] - 2026-12-31
 
 ### Added
