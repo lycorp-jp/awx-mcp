@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish_existing_pypi_release:
+        description: Publish the existing v1.1.0 release files to PyPI
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,7 +19,10 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'lycorp-jp/awx-mcp' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
+    if: >-
+      github.repository == 'lycorp-jp/awx-mcp' &&
+      (github.ref_type == 'tag' || github.ref == 'refs/heads/main') &&
+      !inputs.publish_existing_pypi_release
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.release.outputs.version }}
@@ -136,9 +144,59 @@ jobs:
             ${{ needs.build.outputs.publish_oci == 'true' && 'server.json' || '' }}
           fail_on_unmatched_files: true
 
+  restore-pypi-assets:
+    if: >-
+      github.repository == 'lycorp-jp/awx-mcp' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && inputs.publish_existing_pypi_release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Verify the published files against the original build
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          version=1.1.0
+          tag="v$version"
+          commit="$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)"
+          source_run="$(gh run list --workflow release.yml --event push \
+            --commit "$commit" --status completed --limit 15 --json databaseId,headBranch \
+            --jq 'map(select(.headBranch == "v1.1.0"))[0].databaseId // empty')"
+          test -n "$source_run"
+          outcomes="$(gh run view "$source_run" --json jobs \
+            --jq '[.jobs[] | select(.name == "build" or .name == "github-release") | .conclusion] | sort | join(" ")')"
+          test "$outcomes" = "success success"
+
+          bundle="$RUNNER_TEMP/awx-release"
+          published="$RUNNER_TEMP/published-release"
+          gh run download "$source_run" --name release-files --dir "$bundle"
+          for name in "awx_mcp-$version-py3-none-any.whl" "awx_mcp-$version.tar.gz"; do
+            gh release download "$tag" --pattern "$name" --dir "$published"
+            cmp "$bundle/dist/$name" "$published/$name"
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          if-no-files-found: error
+          path: ${{ runner.temp }}/awx-release/
+
   pypi:
-    needs: [build, github-release]
-    if: github.repository == 'lycorp-jp/awx-mcp' && github.event_name == 'push' && needs.build.outputs.publish_oci == 'false'
+    needs: [build, github-release, restore-pypi-assets]
+    if: >-
+      !cancelled() && github.repository == 'lycorp-jp/awx-mcp' &&
+      ((github.event_name == 'push' && needs.build.result == 'success' &&
+        needs.github-release.result == 'success' &&
+        needs.build.outputs.publish_oci == 'false') ||
+       (github.event_name == 'workflow_dispatch' &&
+        needs.restore-pypi-assets.result == 'success'))
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -160,7 +218,8 @@ jobs:
           --check-url https://pypi.org/simple/ dist/*.whl dist/*.tar.gz
 
   verify-pypi:
-    needs: [build, pypi]
+    needs: [build, pypi, restore-pypi-assets]
+    if: ${{ !cancelled() && needs.pypi.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -172,7 +231,7 @@ jobs:
           enable-cache: false
       - name: Compare published files and verify a fresh installation
         env:
-          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version || needs.restore-pypi-assets.outputs.version }}
         shell: bash
         run: |
           metadata="$RUNNER_TEMP/pypi-release.json"
@@ -186,7 +245,7 @@ jobs:
             test "${digest%% *}" = "$expected"
             curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
               --max-time 20 --output "$RUNNER_TEMP/$name" \
-              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$name"
+              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$RELEASE_VERSION/$name"
             cmp "$package" "$RUNNER_TEMP/$name"
           done
           installed="$(uvx --no-config --isolated --no-cache --python 3.12 \
