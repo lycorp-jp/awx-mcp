@@ -23,21 +23,15 @@ def list_groups(
     membership operations. For individual machine records, use list_hosts
     instead.
 
-    Group name searches are performed server-side using AWX's case-insensitive
-    partial-name filter. Prefer this over paging through the whole collection
-    when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         inventory_id: Optional ID of inventory to filter groups
             (from list_inventories response)
-        group_name: Optional full or partial group name, matched
-            case-insensitively.
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        group_name: Case-insensitive partial group name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         if inventory_id is not None:
@@ -141,14 +135,10 @@ def delete_group(group_id: int) -> str:
 
 @write_tool(idempotent=True)
 def add_host_to_group(group_id: int, host_id: int) -> str:
-    """Associate an existing AWX host with a group.
+    """Add an existing inventory host to a group.
 
-    Use this to add membership for a host that already exists in the inventory
-    hierarchy. To create a new host record, use create_host instead.
-
-    Args:
-        group_id: ID of the group (from list_groups response)
-        host_id: ID of the host (from list_hosts response)
+    Use host_id from list_hosts and group_id from list_groups. For new hosts use
+    create_host.
     """
     with get_ansible_client() as client:
         data = {"id": host_id}

@@ -23,19 +23,15 @@ def list_hosts(
     inventory. For logical collections inside an inventory, use list_groups
     instead.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
-
-    Hostname searches are performed server-side using AWX's case-insensitive
-    partial-name filter.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         inventory_id: Optional ID of inventory to filter hosts
             (from list_inventories response)
-        limit: Maximum number of results to return
-        hostname: Optional full or partial hostname, matched case-insensitively.
-        offset: Number of results to skip
+        limit: Max rows.
+        hostname: Case-insensitive partial hostname match on AWX.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         if inventory_id is not None:
@@ -49,14 +45,9 @@ def list_hosts(
 
 @read_tool
 def get_host(host_id: int) -> str:
-    """Get details for one AWX host.
+    """Inspect host variables, inventory and state before changes.
 
-    Use this when you need host variables, inventory linkage, and state before
-    updating membership or configuration. For host discovery across inventories,
-    use list_hosts first.
-
-    Args:
-        host_id: ID of the host (from list_hosts response)
+    Find host_id via list_hosts.
     """
     with get_ansible_client() as client:
         return get_resource(client, f"/api/v2/hosts/{host_id}/")
@@ -70,19 +61,12 @@ def create_host(
     description: str = "",
     enabled: bool = True,
 ) -> str:
-    """Create an AWX host in an inventory.
+    """Create a machine record by name or IP in an inventory.
 
-    Use this to add a new machine record to an inventory with optional host
-    variables. Returns host_id for follow-up with update_host or
-    add_host_to_group; for attaching an existing host to a group, use add_host_to_group.
-
-    Args:
-        name: Name or IP address of the host
-        inventory_id: ID of the inventory to add the host to
-            (from list_inventories response)
-        variables: JSON string of host variables
-        description: Description of the host
-        enabled: Whether the host is included in job runs
+    Use inventory_id from list_inventories. Pass variables as JSON text and
+    description as host details. enabled controls participation in runs.
+    Use the returned ID for update_host or add_host_to_group. For existing hosts
+    use add_host_to_group.
     """
     validate_json_str(variables, "variables")
 
@@ -135,14 +119,9 @@ def update_host(
 
 @write_tool(destructive=True)
 def delete_host(host_id: int) -> str:
-    """Delete an AWX host.
+    """Permanently delete the AWX host record and detach all group memberships.
 
-    WARNING: This permanently removes the host record from AWX and detaches it
-    from all group memberships. Verify target identity with get_host before
-    deletion.
-
-    Args:
-        host_id: ID of the host (from list_hosts response)
+    Find host_id via list_hosts and verify with get_host first.
     """
     with get_ansible_client() as client:
         return delete_resource(

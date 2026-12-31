@@ -19,15 +19,14 @@ def list_schedules(
     workflow templates. Returns schedule IDs and linked unified_job_template
     values for follow-up with get_schedule, update_schedule, or delete_schedule.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         unified_job_template_id: Optional template ID to filter schedules
             (from list_job_templates or list_workflow_templates)
-        limit: Maximum number of schedule results to return
-        offset: Number of schedule results to skip
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params = {"limit": limit, "offset": offset}

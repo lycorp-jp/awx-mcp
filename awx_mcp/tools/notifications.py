@@ -23,19 +23,13 @@ def list_notification_templates(
     available for job and workflow event notifications. Returns template IDs
     for get_notification_template and test_notification_template.
 
-    Notification template name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        template_name: Optional full or partial notification template name,
-            matched case-insensitively.
-        limit: Maximum number of notification template results to return
-        offset: Number of notification template results to skip
+        template_name: Case-insensitive partial notification template name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}

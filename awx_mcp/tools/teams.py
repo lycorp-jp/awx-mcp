@@ -24,21 +24,15 @@ def list_teams(
     hierarchy before assigning RBAC roles. Returns team IDs for get_team,
     update_team, delete_team, and grant_role_to_team.
 
-    Team name searches are performed server-side using AWX's case-insensitive
-    partial-name filter. Prefer this over paging through the whole collection
-    when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         organization_id: Optional organization ID to filter teams
             (from list_organizations)
-        team_name: Optional full or partial team name, matched
-            case-insensitively.
-        limit: Maximum number of team results to return
-        offset: Number of team results to skip
+        team_name: Case-insensitive partial team name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}
