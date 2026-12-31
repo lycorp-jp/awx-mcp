@@ -104,6 +104,118 @@ sse トランスポート（`awx-mcp --serve --sse`）の場合は `"type": "sse
 
 > **セキュリティ（重要）:** `--serve` モードでは各リクエストが呼び出し元自身の AWX トークンで認証され、AWX の RBAC がユーザーごとに適用されます。そのトークンはリクエストヘッダーで送信されるため、トランスポートを保護してください: プロセス内 TLS（`AWX_MCP_TLS_ENABLE`）を有効にするか、認証機能を持つ TLS リバースプロキシの背後に配置し、ファイアウォールでポートアクセスを制限してください。サーバーはデフォルトで `127.0.0.1` にバインドされ、TLS なしでループバック以外にバインドすると警告をログに出力します。
 
+## 複数の AWX 環境
+
+MCP クライアントの設定では中央サーバーごとに別の名前を付けます。次は Claude Code の `.mcp.json` の例です。クライアントを起動する前に環境変数 `AWX_STAGING_TOKEN` と `AWX_PRODUCTION_TOKEN` を設定します。各エンドポイントはそれぞれの AWX インスタンスに接続します。
+
+```json
+{
+  "mcpServers": {
+    "awx-staging": {
+      "command": "uvx",
+      "args": ["awx-mcp", "--remote", "https://mcp-staging.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${AWX_STAGING_TOKEN}"}
+    },
+    "awx-production": {
+      "command": "uvx",
+      "args": ["awx-mcp", "--remote", "https://mcp-production.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${AWX_PRODUCTION_TOKEN}"}
+    }
+  }
+}
+```
+
+## 中央サーバーのデプロイ例
+
+以下の例では、リスナーを TLS リバースプロキシの背後に配置します。プロキシは `/mcp` を転送し、呼び出し元の `Authorization` ヘッダーを保持します。プロキシからサーバーまでの経路も保護して、アクセスを制限してください。プライベート証明書には対応する CA バンドルを設定します。
+
+### Docker Compose
+
+ソースリポジトリのルートに `compose.yaml` として保存して、`docker compose up -d --build` を実行します。同じホスト上のリバースプロキシから、ループバック経由でポート 8000 に接続できます。
+
+```yaml
+services:
+  awx-mcp:
+    build: .
+    environment:
+      ANSIBLE_BASE_URL: https://awx.example.com/
+      AWX_MCP_READ_ONLY: "true"
+    ports:
+      - "127.0.0.1:8000:8000"
+```
+
+### Kubernetes
+
+リポジトリの `Dockerfile` からイメージをビルドし、クラスタがアクセスできるレジストリにプッシュしてください。イメージと AWX URL を差し替えてからマニフェストを適用します。ClusterIP Service は信頼できる TLS プロキシにだけ公開してください。TCP readiness probe はリスナーを確認します。AWX へのアクセスはクライアントから接続チェックを別途実行して確認します。
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: awx-mcp
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: awx-mcp
+  template:
+    metadata:
+      labels:
+        app: awx-mcp
+    spec:
+      containers:
+        - name: awx-mcp
+          image: registry.example.com/awx-mcp:your-version
+          env:
+            - name: ANSIBLE_BASE_URL
+              value: https://awx.example.com/
+            - name: AWX_MCP_READ_ONLY
+              value: "true"
+            - name: AWX_MCP_STATELESS_HTTP
+              value: "true"
+          ports:
+            - name: mcp
+              containerPort: 8000
+          readinessProbe:
+            tcpSocket:
+              port: mcp
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: awx-mcp
+spec:
+  type: ClusterIP
+  selector:
+    app: awx-mcp
+  ports:
+    - name: mcp
+      port: 8000
+      targetPort: mcp
+```
+
+### systemd
+
+`/opt/awx-mcp` の仮想環境に `awx-mcp` をインストールし、ユニットを `/etc/systemd/system/awx-mcp.service` に保存します。AWX URL を変更し、systemd に設定を再読み込みさせてから `sudo systemctl enable --now awx-mcp.service` を実行します。同じホストの TLS プロキシからポート 8000 に接続します。
+
+```ini
+[Unit]
+Description=AWX MCP server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+Environment=ANSIBLE_BASE_URL=https://awx.example.com/
+Environment=AWX_MCP_READ_ONLY=true
+ExecStart=/opt/awx-mcp/bin/awx-mcp --serve --host 127.0.0.1 --port 8000
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
 ## AWX ロールプリセット
 
 ローカルサーバーまたは中央サーバーで `--preset normal`、`--preset auditor`、`--preset administrator` を指定します。既定は `--access read` です。`--access write` では選択したプリセットの読み取りツールと書き込みツールが利用できます。アクセスモードだけを指定すると `normal` を使用します。環境変数は `AWX_MCP_PRESET` と `AWX_MCP_ACCESS` です。

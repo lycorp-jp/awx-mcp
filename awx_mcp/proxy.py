@@ -20,6 +20,8 @@ from __future__ import annotations
 import logging
 import sys
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import urlparse
 
@@ -252,40 +254,52 @@ def _create_proxy(
     )
 
 
-async def _run_proxy_async(url: str, token: str, ssl_verify: bool | str) -> None:
+@asynccontextmanager
+async def _upstream_session(
+    url: str,
+    token: str,
+    ssl_verify: bool | str,
+    *,
+    read_only: bool,
+    timeout: httpx2.Timeout,
+) -> AsyncIterator[ClientSession]:
     headers = {
         "Authorization": f"Bearer {token}",
         CLIENT_VERSION_HEADER: package_version(),
     }
     # A user may restrict their own session to read-only; the central server
     # enforces it per request. This can only tighten access.
-    if get_settings().read_only:
+    if read_only:
         headers["X-AWX-Read-Only"] = "true"
 
-    central_host = urlparse(url).hostname or "unknown"
-    usage_user = get_settings().usage_user or "local"
-
     async with httpx2.AsyncClient(
-        headers=headers, verify=ssl_verify, timeout=_HTTP_TIMEOUT
+        headers=headers, verify=ssl_verify, timeout=timeout
     ) as http_client:
         async with streamable_http_client(url, http_client=http_client) as (
             read_stream,
             write_stream,
         ):
             async with ClientSession(read_stream, write_stream) as upstream:
-                init_result = await upstream.initialize()
-                logger.info("Connected to central awx-mcp at %s", url)
+                yield upstream
 
-                proxy = _create_proxy(
-                    upstream,
-                    init_result,
-                    usage_user=usage_user,
-                    central_host=central_host,
-                )
 
-                init_opts = proxy.create_initialization_options()
-                async with stdio_server() as (stdio_read, stdio_write):
-                    await proxy.run(stdio_read, stdio_write, init_opts)
+async def _run_proxy_async(url: str, token: str, ssl_verify: bool | str) -> None:
+    settings = get_settings()
+    async with _upstream_session(
+        url, token, ssl_verify, read_only=settings.read_only, timeout=_HTTP_TIMEOUT
+    ) as upstream:
+        init_result = await upstream.initialize()
+        logger.info("Connected to central awx-mcp at %s", url)
+
+        proxy = _create_proxy(
+            upstream,
+            init_result,
+            usage_user=settings.usage_user or "local",
+            central_host=urlparse(url).hostname or "unknown",
+        )
+        init_opts = proxy.create_initialization_options()
+        async with stdio_server() as (stdio_read, stdio_write):
+            await proxy.run(stdio_read, stdio_write, init_opts)
 
 
 def run_proxy(url: str, settings: Settings | None = None) -> None:

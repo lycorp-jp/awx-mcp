@@ -104,6 +104,118 @@ sse 트랜스포트(`awx-mcp --serve --sse`)의 경우 `"type": "sse"`와 `/sse`
 
 > **보안 (중요):** `--serve` 모드에서는 각 요청이 호출자 본인의 AWX 토큰으로 인증되며, AWX RBAC이 사용자별로 적용됩니다. 그 토큰이 요청 헤더로 전달되므로 전송 구간을 보호해야 합니다: 프로세스 내 TLS(`AWX_MCP_TLS_ENABLE`)를 활성화하거나 인증 기능을 갖춘 TLS 리버스 프록시로 서버 앞단을 감싸고, 방화벽으로 포트 접근을 제한하세요. 서버는 기본적으로 `127.0.0.1`에 바인드되며, TLS 없이 비로컬 주소에 바인드하면 경고를 로깅합니다.
 
+## 여러 AWX 환경
+
+MCP 클라이언트 설정에서 중앙 서버마다 이름을 다르게 지정하세요. 아래는 Claude Code의 `.mcp.json` 예시입니다. 클라이언트를 시작하기 전에 환경에 `AWX_STAGING_TOKEN`과 `AWX_PRODUCTION_TOKEN`을 설정하세요. 각 엔드포인트는 서로 다른 AWX 인스턴스에 연결됩니다.
+
+```json
+{
+  "mcpServers": {
+    "awx-staging": {
+      "command": "uvx",
+      "args": ["awx-mcp", "--remote", "https://mcp-staging.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${AWX_STAGING_TOKEN}"}
+    },
+    "awx-production": {
+      "command": "uvx",
+      "args": ["awx-mcp", "--remote", "https://mcp-production.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${AWX_PRODUCTION_TOKEN}"}
+    }
+  }
+}
+```
+
+## 중앙 서버 배포 예시
+
+아래 예시의 listener 앞에는 TLS reverse proxy를 둡니다. Proxy에서 `/mcp`를 전달하고 호출자의 `Authorization` header를 보존하세요. Proxy에서 서버까지의 구간도 보호하고 접근을 제한하세요. 사설 인증서를 사용하면 해당 CA bundle을 설정하세요.
+
+### Docker Compose
+
+소스 저장소 루트에 `compose.yaml`로 저장하고 `docker compose up -d --build`를 실행합니다. 같은 호스트의 reverse proxy는 loopback으로 8000번 포트에 연결할 수 있습니다.
+
+```yaml
+services:
+  awx-mcp:
+    build: .
+    environment:
+      ANSIBLE_BASE_URL: https://awx.example.com/
+      AWX_MCP_READ_ONLY: "true"
+    ports:
+      - "127.0.0.1:8000:8000"
+```
+
+### Kubernetes
+
+저장소의 `Dockerfile`로 이미지를 빌드해 클러스터에서 접근 가능한 Registry에 올립니다. 이미지와 AWX URL을 바꾼 뒤 Manifest를 적용하세요. ClusterIP Service는 신뢰하는 TLS proxy에만 노출하세요. TCP readiness probe는 listener를 확인합니다. AWX 접근은 클라이언트에서 연결 진단으로 따로 확인하세요.
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: awx-mcp
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: awx-mcp
+  template:
+    metadata:
+      labels:
+        app: awx-mcp
+    spec:
+      containers:
+        - name: awx-mcp
+          image: registry.example.com/awx-mcp:your-version
+          env:
+            - name: ANSIBLE_BASE_URL
+              value: https://awx.example.com/
+            - name: AWX_MCP_READ_ONLY
+              value: "true"
+            - name: AWX_MCP_STATELESS_HTTP
+              value: "true"
+          ports:
+            - name: mcp
+              containerPort: 8000
+          readinessProbe:
+            tcpSocket:
+              port: mcp
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: awx-mcp
+spec:
+  type: ClusterIP
+  selector:
+    app: awx-mcp
+  ports:
+    - name: mcp
+      port: 8000
+      targetPort: mcp
+```
+
+### systemd
+
+`/opt/awx-mcp`에 가상 환경을 만들어 `awx-mcp`를 설치하고, 아래 Unit은 `/etc/systemd/system/awx-mcp.service`에 저장하세요. AWX URL을 수정하고 systemd를 다시 로드한 뒤 `sudo systemctl enable --now awx-mcp.service`를 실행합니다. 같은 호스트의 TLS proxy는 8000번 포트로 연결하세요.
+
+```ini
+[Unit]
+Description=AWX MCP server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+Environment=ANSIBLE_BASE_URL=https://awx.example.com/
+Environment=AWX_MCP_READ_ONLY=true
+ExecStart=/opt/awx-mcp/bin/awx-mcp --serve --host 127.0.0.1 --port 8000
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
 ## AWX 역할 프리셋
 
 로컬 또는 중앙 서버에서 `--preset normal`, `--preset auditor`, `--preset administrator`을 선택합니다. 프리셋 기본값은 `--access read`입니다. `--access write` 모드에는 해당 프리셋의 읽기와 쓰기 도구가 포함됩니다. 접근 모드만 지정하면 `normal` 프리셋을 사용합니다. 환경 변수로는 `AWX_MCP_PRESET`, `AWX_MCP_ACCESS`를 사용합니다.

@@ -24,6 +24,8 @@ def main():
                          ``--sse``) that authenticates each request with the
                          caller's own token (passthrough).
 
+    With ``--check``, test the local or remote connection and exit.
+
     Heavy imports (``server``/``tools``/``proxy``) are deferred into the branch
     that needs them. Proxy mode does not import server or local tool modules.
     """
@@ -33,6 +35,11 @@ def main():
     )
     parser.add_argument(
         "--version", action="version", version=f"%(prog)s {version('awx-mcp')}"
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Check the local or remote connection and exit without starting a server.",
     )
     parser.add_argument(
         "--stdio", action="store_true", help="Run the local stdio server (default)."
@@ -129,6 +136,17 @@ def main():
         )
     if args.sse and not args.serve:
         parser.error("--sse is only valid together with --serve.")
+
+    if args.check:
+        if args.serve or args.host is not None or args.port is not None:
+            parser.error("--check cannot be combined with --serve/--host/--port.")
+        from .check import run_check
+
+        try:
+            settings.validate_startup()
+        except ValueError as exc:
+            parser.error(str(exc))
+        return run_check(settings)
 
     # --- Proxy mode ---------------------------------------------------------
     if remote_url:

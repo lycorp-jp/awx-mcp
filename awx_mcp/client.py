@@ -130,6 +130,9 @@ class AnsibleClient:
         username: str | None = None,
         password: str | None = None,
         token: str | None = None,
+        *,
+        retry_reads: bool = True,
+        log_error_bodies: bool = True,
     ):
         # Normalize: accept ANSIBLE_BASE_URL with or without a trailing slash.
         # All endpoints are joined as f"{base_url}/api/...", so a trailing slash
@@ -141,9 +144,11 @@ class AnsibleClient:
         self._token_id: int | None = None
         self.session = requests.Session()
         self.session.verify = get_settings().outbound_verify
-        adapter = _build_retry_adapter()
-        self.session.mount("http://", adapter)
-        self.session.mount("https://", adapter)
+        if retry_reads:
+            adapter = _build_retry_adapter()
+            self.session.mount("http://", adapter)
+            self.session.mount("https://", adapter)
+        self._log_error_bodies = log_error_bodies
         # True when this client owns its session and must close it on exit.
         # get_ansible_client() sets this False after injecting a thread-local
         # shared session, so __exit__ won't close a session other calls reuse.
@@ -158,12 +163,13 @@ class AnsibleClient:
         if self._owns_session:
             self.session.close()
 
-    def get_token(self) -> str | None:
-        """Authenticate and get token using web session approach."""
+    def login_session(self, username: str | None, password: str | None) -> None:
+        """Authenticate a cookie-backed AWX session with username/password."""
         logger.debug("Authenticating with username/password...")
 
         # Step 1: Get the CSRF token
-        login_page = self.session.get(f"{self.base_url}/api/login/")
+        timeout = (DEFAULT_CONNECT_TIMEOUT, get_settings().http_timeout_read)
+        login_page = self.session.get(f"{self.base_url}/api/login/", timeout=timeout)
 
         # Get CSRF token from cookies
         csrf_token = None
@@ -184,8 +190,8 @@ class AnsibleClient:
         headers = {"Referer": f"{self.base_url}/api/login/", "X-CSRFToken": csrf_token}
 
         login_data = {
-            "username": self.username,
-            "password": self.password,
+            "username": username,
+            "password": password,
             "next": "/api/v2/",
         }
 
@@ -194,15 +200,21 @@ class AnsibleClient:
             data=login_data,
             headers=headers,
             allow_redirects=False,
+            timeout=timeout,
         )
 
         if login_response.status_code >= 400:
+            message = f"Login failed: {login_response.status_code}"
+            if self._log_error_bodies:
+                message += f" - {login_response.text}"
             raise AnsibleAuthError(
-                f"Login failed: {login_response.status_code} - {login_response.text}",
+                message,
                 status_code=login_response.status_code,
             )
 
-        # Step 3: Generate API token
+    def get_token(self) -> str | None:
+        """Authenticate and get a token using the AWX web session."""
+        self.login_session(self.username, self.password)
         token_headers = {
             "Content-Type": "application/json",
             "Referer": f"{self.base_url}/api/v2/",
@@ -329,10 +341,10 @@ class AnsibleClient:
             ) from e
 
         if response.status_code >= 400:
-            error_message = mask_secrets(
-                f"Ansible API error: {response.status_code} - {response.text}"
-            )
-            logger.error(error_message)
+            error_message = f"Ansible API error: {response.status_code}"
+            if self._log_error_bodies:
+                error_message = mask_secrets(f"{error_message} - {response.text}")
+                logger.error(error_message)
             if response.status_code in (401, 403):
                 raise AnsibleAuthError(error_message, status_code=response.status_code)
             elif response.status_code == 400:
