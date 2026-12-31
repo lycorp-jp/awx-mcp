@@ -638,6 +638,8 @@ def handle_pagination(
     # Extract custom pagination params (not native AWX API params)
     max_results = params.pop("limit", None)
     offset = params.pop("offset", 0)
+    if offset < 0:
+        raise ValueError("offset must be non-negative.")
 
     # Zero-limit guard: caller asked for nothing, skip HTTP entirely.
     if max_results is not None and max_results <= 0:

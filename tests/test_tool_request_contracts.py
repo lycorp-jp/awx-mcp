@@ -511,3 +511,38 @@ def test_launch_verbosity_bounds_and_omission(verbosity):
     result = job_templates.launch_job(template_id=17, verbosity=verbosity)
     assert json.loads(result) == {"job": 18}
     assert len(responses.calls) == 1
+
+
+@pytest.mark.parametrize("limit", [0, 2])
+@responses.activate
+def test_negative_offset_never_sends_request(limit):
+    with pytest.raises(ValueError, match="offset"):
+        jobs.list_jobs(limit=limit, offset=-1)
+    assert len(responses.calls) == 0
+
+
+@pytest.mark.parametrize("offset", [0, 1, 199, 200, 201])
+@responses.activate
+def test_list_jobs_offset_at_page_boundary(offset):
+    url = BASE + "/api/v2/jobs/"
+    rows = [{"id": i} for i in range(202)]
+    if offset < 200:
+        responses.get(
+            url,
+            json={"count": 202, "results": rows[:200], "next": url + "?page=2"},
+        )
+    if offset:
+        responses.get(
+            url,
+            json={"count": 202, "results": rows[200:], "next": None},
+            match=[matchers.query_param_matcher({"page": "2"}, strict_match=False)],
+        )
+    result = json.loads(jobs.list_jobs(limit=200, offset=offset))
+    expected = rows[offset : offset + 200]
+    assert result == {
+        "count": 202,
+        "offset": offset,
+        "returned": len(expected),
+        "results": expected,
+    }
+    assert len(responses.calls) == (2 if 0 < offset < 200 else 1)
