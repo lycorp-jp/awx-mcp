@@ -97,3 +97,13 @@ def delete_resource(client: AnsibleClient, endpoint: str, *, message: str) -> st
     """Delete a resource and return its tool-specific success message."""
     client.request("DELETE", endpoint)
     return to_json({"status": "success", "message": message})
+
+
+def require_allowed_job_template(
+    template_id: object, allowed_ids: tuple[int, ...]
+) -> None:
+    """Reject jobs with an unknown or disallowed source template."""
+    if type(template_id) is not int or template_id not in allowed_ids:
+        raise PermissionError(
+            "Job template denied by AWX_MCP_ALLOWED_JOB_TEMPLATE_IDS."
+        )

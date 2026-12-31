@@ -52,6 +52,16 @@ All 4 credential/user write tools (`create_credential`, `update_credential`,
 deployment registers 141 of 145 tools and exposes no tool that handles
 sensitive data.
 
+### Regular job launch policy
+
+Operators can set `AWX_MCP_ALLOWED_JOB_TEMPLATE_IDS` on the local or central
+server to allow regular job launches and relaunches only for those AWX Job
+Template IDs. The central process applies one list to every request. A
+relaunch uses the original job's template as returned by AWX using the
+caller's token. AWX still enforces its own permissions on both operations.
+Workflow launches, system jobs, and ad hoc commands use their separate
+Tool controls and AWX permissions.
+
 ## Sensitive Data
 
 When `AWX_MCP_ENABLE_CREDENTIAL_MANAGEMENT=true` is set, the 4 gated tools

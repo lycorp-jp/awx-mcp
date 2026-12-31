@@ -14,6 +14,10 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 - Document running and installing the shared server and client proxy from PyPI
   with uvx, uv tool install, and pip.
 
+### Added
+- Add optional polling for project update completion and a server-side Job Template
+  allowlist for regular Job launches and relaunches.
+
 ## [1.1.0] - 2026-12-31
 
 ### Added

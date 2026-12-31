@@ -6,6 +6,7 @@ Ansible MCP Server - Project Management Tools
 Project CRUD, SCM sync, playbook listing, and project update monitoring.
 """
 
+from time import monotonic, sleep
 from typing import Any
 
 from ..client import (
@@ -274,17 +275,43 @@ def list_project_updates(
 
 
 @read_tool
-def get_project_update(update_id: int) -> str:
+def get_project_update(update_id: int, wait_timeout_seconds: int | None = None) -> str:
     """Get details for one AWX project update.
 
     Use this to inspect status, timing, and result metadata for an SCM sync
     run. For inventory source sync runs, use get_inventory_update instead.
+    When polling expires while the update is active, the last AWX response
+    includes wait_timed_out=true. An in-flight AWX request uses its normal
+    HTTP timeouts. Polling does not start, cancel, or restart the sync.
 
     Args:
-        update_id: ID of the project update (from list_project_updates response)
+        update_id: ID of the project update (from sync_project or list_project_updates)
+        wait_timeout_seconds: Optional polling budget of 1 to 120 seconds.
     """
+    if wait_timeout_seconds is not None and (
+        type(wait_timeout_seconds) is not int or not 1 <= wait_timeout_seconds <= 120
+    ):
+        raise ValueError("wait_timeout_seconds must be an integer between 1 and 120.")
+
+    endpoint = f"/api/v2/project_updates/{update_id}/"
     with get_ansible_client() as client:
-        update = client.request("GET", f"/api/v2/project_updates/{update_id}/")
+        deadline = (
+            monotonic() + wait_timeout_seconds
+            if wait_timeout_seconds is not None
+            else None
+        )
+        update = client.request("GET", endpoint)
+        while (
+            deadline is not None
+            and isinstance(update, dict)
+            and update.get("status") in ("new", "pending", "waiting", "running")
+        ):
+            remaining = deadline - monotonic()
+            if remaining > 0:
+                sleep(min(remaining, 1))
+            if monotonic() >= deadline:
+                return to_json({**update, "wait_timed_out": True})
+            update = client.request("GET", endpoint)
         return to_json(update)
 
 
