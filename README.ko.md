@@ -68,7 +68,7 @@ ANSIBLE_BASE_URL=https://awx.example.com/ \
 uvx --from 'git+https://github.com/lycorp-jp/awx-mcp@main' awx-mcp
 ```
 
-직접 HTTP 연결, replica, 서버 운영은 [배포 가이드](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/deployment.ko.md)를 참고하세요. 로컬 이미지는 `docker build -t awx-mcp:local .`로 만들 수 있습니다.
+직접 HTTP 연결, replica, 서버 운영은 [배포 가이드](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/deployment.ko.md)를 참고하세요.
 
 #### uv tool install
 

@@ -70,7 +70,7 @@ To run from the project's Git repository, use this launcher with the same mode f
 uvx --from 'git+https://github.com/lycorp-jp/awx-mcp@main' awx-mcp
 ```
 
-See the [deployment guide](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/deployment.md) for direct HTTP clients, replicas, and server operation. You can also build a local image with `docker build -t awx-mcp:local .`.
+See the [deployment guide](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/deployment.md) for direct HTTP clients, replicas, and server operation.
 
 #### uv tool install
 
