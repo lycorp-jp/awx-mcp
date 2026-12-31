@@ -31,9 +31,11 @@ def failed_job_triage(job_id: str) -> str:
     return f"""Triage AWX job_id={job_id_value} using read checks:
 1. Call get_job(job_id={job_id_value}). Record status, timing, template and
    inventory references. Distinguish failed, error and canceled states.
-2. Call get_job_stdout(job_id={job_id_value}, format="txt") and
-   get_job_events(job_id={job_id_value}, limit=20, offset=0). Identify the first
-   failing task and its error, separating the cause from subsequent failures.
+2. Start with get_job_stdout(job_id={job_id_value}, format="txt", tail_lines=100,
+   fallback_to_events=True) and get_job_events(job_id={job_id_value}, limit=20,
+   offset=0, failed_only=True). Identify the first failing task and its error.
+   If these results lack evidence, call get_job_events without failed_only
+   to inspect the surrounding events. Label any event-derived stdout as partial.
 3. Call get_job_host_summaries(job_id={job_id_value}, limit=20, offset=0).
    Compare affected hosts, failures and unreachable counts with the log evidence.
 4. Report the likely cause, supporting job/event/host IDs and remaining unknowns.

@@ -11,6 +11,16 @@ from typing import Any
 from ..client import get_ansible_client, handle_pagination
 from ..server import read_tool, write_tool
 from ..utils import OptionalJsonText, to_json, validate_json_str
+from ._helpers import list_resource
+
+_INVENTORY_SUMMARY_FIELDS = (
+    "id",
+    "name",
+    "organization",
+    "kind",
+    "total_hosts",
+    "total_groups",
+)
 
 # =============================================================================
 # Inventory Management
@@ -22,6 +32,7 @@ def list_inventories(
     inventory_name: str | None = None,
     limit: int = 20,
     offset: int = 0,
+    summary_only: bool = False,
 ) -> str:
     """List AWX inventories.
 
@@ -42,17 +53,17 @@ def list_inventories(
             case-insensitively.
         limit: Maximum number of results to return
         offset: Number of results to skip
+        summary_only: Keep only IDs, names, organization, inventory kind, and counts.
     """
     with get_ansible_client() as client:
-        params: dict[str, Any] = {"limit": limit, "offset": offset}
-
-        if inventory_name and inventory_name.strip():
-            params["name__icontains"] = inventory_name.strip()
-
-        inventories = handle_pagination(
-            client, "/api/v2/inventories/", params, with_meta=True
+        return list_resource(
+            client,
+            "/api/v2/inventories/",
+            limit=limit,
+            offset=offset,
+            name=inventory_name,
+            summary_fields=_INVENTORY_SUMMARY_FIELDS if summary_only else None,
         )
-        return to_json(inventories)
 
 
 @read_tool
