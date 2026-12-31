@@ -327,7 +327,7 @@ The launch example requires write mode and Execute permission on the job templat
 
 ```text
 ### Example 1
-Check the status of job 42 and show its five most recent events.
+Check the status of job 42, show its first five failed events, and fetch the last 30 lines of stdout. If the stdout endpoint returns 404, use Job Events and label that output as partial.
 
 ### Example 2
 Find the Daily Inventory Check job template I can execute. Show me the template and its launch inputs. After I confirm, launch it and report the job ID.
