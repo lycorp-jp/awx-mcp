@@ -20,13 +20,7 @@ from awx_mcp.tools import groups as groups_mod
 from awx_mcp.tools import hosts as hosts_mod
 from awx_mcp.tools import labels as labels_mod
 from awx_mcp.tools import schedules as schedules_mod
-from tests.conftest import TOOL_ERRORS, fake_client_factory
-
-
-def _paginated(rows):
-    """Shape a single-page AWX list response."""
-    return {"count": len(rows), "next": None, "previous": None, "results": rows}
-
+from tests.conftest import TOOL_ERRORS, fake_client_factory, paginated
 
 # ---------------------------------------------------------------------------
 # hosts
@@ -35,7 +29,7 @@ def _paginated(rows):
 
 def test_list_hosts_global_endpoint_and_page_size():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "name": "h1"}])
+    api.request.return_value = paginated([{"id": 1, "name": "h1"}])
 
     with patch.object(hosts_mod, "get_ansible_client", new=fake_client_factory(api)):
         out = json.loads(hosts_mod.list_hosts())
@@ -50,7 +44,7 @@ def test_list_hosts_global_endpoint_and_page_size():
 
 def test_list_hosts_scoped_to_inventory():
     api = MagicMock()
-    api.request.return_value = _paginated([])
+    api.request.return_value = paginated([])
 
     with patch.object(hosts_mod, "get_ansible_client", new=fake_client_factory(api)):
         hosts_mod.list_hosts(inventory_id=7, limit=10, offset=0)
@@ -162,7 +156,7 @@ def test_delete_host():
 
 def test_list_groups_global_endpoint():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "name": "g1"}])
+    api.request.return_value = paginated([{"id": 1, "name": "g1"}])
 
     with patch.object(groups_mod, "get_ansible_client", new=fake_client_factory(api)):
         out = json.loads(groups_mod.list_groups())
@@ -177,7 +171,7 @@ def test_list_groups_global_endpoint():
 
 def test_list_groups_scoped_to_inventory():
     api = MagicMock()
-    api.request.return_value = _paginated([])
+    api.request.return_value = paginated([])
 
     with patch.object(groups_mod, "get_ansible_client", new=fake_client_factory(api)):
         groups_mod.list_groups(inventory_id=4)
@@ -303,7 +297,7 @@ def test_remove_host_from_group_disassociate_flag():
 
 def test_list_schedules_no_filter():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1}])
+    api.request.return_value = paginated([{"id": 1}])
 
     with patch.object(
         schedules_mod, "get_ansible_client", new=fake_client_factory(api)
@@ -320,7 +314,7 @@ def test_list_schedules_no_filter():
 
 def test_list_schedules_filtered_by_template():
     api = MagicMock()
-    api.request.return_value = _paginated([])
+    api.request.return_value = paginated([])
 
     with patch.object(
         schedules_mod, "get_ansible_client", new=fake_client_factory(api)
@@ -446,7 +440,7 @@ def test_delete_schedule():
 
 def test_list_execution_environments():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "name": "ee1"}])
+    api.request.return_value = paginated([{"id": 1, "name": "ee1"}])
 
     with patch.object(ee_mod, "get_ansible_client", new=fake_client_factory(api)):
         out = json.loads(ee_mod.list_execution_environments())
@@ -550,7 +544,7 @@ def test_delete_execution_environment():
 
 def test_list_labels():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "name": "prod"}])
+    api.request.return_value = paginated([{"id": 1, "name": "prod"}])
 
     with patch.object(labels_mod, "get_ansible_client", new=fake_client_factory(api)):
         out = json.loads(labels_mod.list_labels())

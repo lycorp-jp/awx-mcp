@@ -5,8 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -17,6 +23,7 @@ jobs:
       - run: uv python install ${{ matrix.python-version }}
       - run: uv sync --dev
       - name: Doc parity check
+        if: matrix.python-version == '3.12'
         run: uv run python scripts/check_doc_parity.py
       - name: Type check
         run: uv run mypy awx_mcp/
@@ -37,3 +44,58 @@ jobs:
             coverage.xml
             coverage.json
           retention-days: 14
+
+  ruff:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv python install 3.12
+      # Must run before `uv sync`: a bare `uv sync` re-locks in place, so it
+      # would rewrite uv.lock and this check would then pass on drift it just
+      # papered over.
+      - name: Lockfile up to date
+        run: uv lock --check
+      - run: uv sync --dev
+      - name: Ruff lint
+        run: uv run ruff check .
+      - name: Ruff format check
+        run: uv run ruff format --check .
+
+  dco-check:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Check Signed-off-by on every commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          fail=0
+          for sha in $(git rev-list "${BASE_SHA}..${HEAD_SHA}"); do
+            # Skip merge commits.
+            if [ "$(git rev-list --no-walk --count --merges "$sha")" -eq 1 ]; then
+              continue
+            fi
+            msg="$(git log -1 --format='%B' "$sha")"
+            author="$(git log -1 --format='%an <%ae>' "$sha")"
+            if ! printf '%s\n' "$msg" | grep -qiE '^Signed-off-by: .+ <.+@.+>'; then
+              echo "::error::Commit $sha by $author is missing a 'Signed-off-by' line."
+              echo "          Fix with: git rebase --signoff ${BASE_SHA} && git push --force-with-lease"
+              fail=1
+            fi
+          done
+          if [ "$fail" -ne 0 ]; then
+            echo "DCO check failed. See https://github.com/lycorp-jp/awx-mcp/blob/main/DCO.md"
+            exit 1
+          fi
+          echo "DCO check passed: all commits are signed off."

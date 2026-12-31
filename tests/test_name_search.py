@@ -44,18 +44,7 @@ from awx_mcp.tools import system as system_mod
 from awx_mcp.tools import teams as teams_mod
 from awx_mcp.tools import users as users_mod
 from awx_mcp.tools import workflow_templates as workflow_templates_mod
-from tests.conftest import fake_client_factory
-
-
-def _paginated(rows, count=None):
-    """Shape a single-page AWX list response (count overridable)."""
-    return {
-        "count": len(rows) if count is None else count,
-        "next": None,
-        "previous": None,
-        "results": rows,
-    }
-
+from tests.conftest import fake_client_factory, paginated
 
 # (module, tool name, tool's name argument, AWX query param it maps to)
 #
@@ -109,7 +98,7 @@ def _call(module, tool_name, **kwargs):
     fallback out of the way for the shared cases.
     """
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "name": "row"}])
+    api.request.return_value = paginated([{"id": 1, "name": "row"}])
 
     with patch.object(module, "get_ansible_client", new=fake_client_factory(api)):
         out = json.loads(getattr(module, tool_name)(**kwargs))
@@ -161,7 +150,7 @@ def test_name_filter_does_not_disturb_existing_scope_filters():
     # list_groups and list_inventory_sources scope by inventory via the URL, not
     # a query param. Adding a name filter must not move them off that path.
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1}])
+    api.request.return_value = paginated([{"id": 1}])
 
     with patch.object(groups_mod, "get_ansible_client", new=fake_client_factory(api)):
         json.loads(groups_mod.list_groups(inventory_id=7, group_name="web"))
@@ -196,7 +185,7 @@ def _route(primary_endpoint, primary_rows):
         if endpoint == "/api/v2/ping/":
             return _PING
         if endpoint == primary_endpoint:
-            return _paginated(primary_rows)
+            return paginated(primary_rows)
         raise AssertionError(f"unexpected endpoint {endpoint}")
 
     return _side_effect

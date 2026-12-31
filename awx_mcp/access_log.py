@@ -144,7 +144,7 @@ def _record(scope: dict[str, Any], status: int | None, start_monotonic: float) -
             ),
         }
         sink.info(json.dumps(payload, ensure_ascii=False))
-    except Exception as exc:  # noqa: BLE001 — logging never affects requests
+    except Exception as exc:  # logging never affects requests
         logger.debug("access-log recording failed: %s", type(exc).__name__)
 
 

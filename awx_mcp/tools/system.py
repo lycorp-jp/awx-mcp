@@ -59,13 +59,12 @@ def list_activity_stream(
         - object_type only: filters the global stream by object1 model name.
         - neither: returns the unfiltered global stream.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
         object_type: Object type singular model name (e.g., job_template,
             inventory, project, user). See get_* tools for the matching entity.
         object_id: Specific object ID to scope the trail to (requires object_type).
@@ -160,19 +159,13 @@ def list_system_job_templates(
     For playbook execution templates, use list_job_templates.
     Returns template IDs for launch_system_job.
 
-    System job template name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        template_name: Optional full or partial system job template name,
-            matched case-insensitively.
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        template_name: Case-insensitive partial system job template name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}
@@ -242,13 +235,12 @@ def list_system_jobs(
     For regular playbook execution runs, use list_jobs.
     For multi-step orchestration runs, use list_workflow_jobs.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
         order_by: Sort field; prefix with "-" for descending
             (e.g. -created, created, -finished, id, status)
     """
@@ -266,16 +258,10 @@ def list_system_jobs(
 
 @read_tool
 def get_system_job(job_id: int) -> str:
-    """Get details for a specific AWX maintenance system job run.
+    """Track maintenance status, result and timing by job_id.
 
-    Use this after launch_system_job to track state, result, and timing of
-    maintenance work.
-    For regular playbook jobs, use get_job.
-    For workflow orchestration runs, use get_workflow_job.
-
-    Args:
-        job_id: ID of the system job
-            (from list_system_jobs or launch_system_job response)
+    Use the ID from list_system_jobs or launch_system_job. For playbooks use
+    get_job, for workflows get_workflow_job.
     """
     with get_ansible_client() as client:
         job = client.request("GET", f"/api/v2/system_jobs/{job_id}/")

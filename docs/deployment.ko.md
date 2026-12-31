@@ -4,6 +4,8 @@
 
 로컬 클라이언트에는 stdio를, 새 원격 배포에는 Streamable HTTP를 권장합니다. SSE는 기존 클라이언트의 호환성을 위한 legacy transport로 유지합니다(`--serve --sse`, `/sse`).
 
+예시는 PyPI 배포판을 사용합니다. 아직 출시되지 않은 기능은 README의 Git 실행 방법을 참고하세요. 포트를 지정할 때는 `https://awx.example.com:8443/`처럼 URL에 스킴을 포함하세요.
+
 ## 배포 모드
 
 로컬 stdio는 개인 API 토큰 또는 사용자명/비밀번호를 지원합니다. 중앙 서버는 호출자마다 개인 토큰을 받으며, 프록시도 개인 토큰만 전달합니다.
@@ -17,7 +19,7 @@
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp", "awx-mcp"],
+      "args": ["awx-mcp"],
       "env": {
         "ANSIBLE_BASE_URL": "https://awx.example.com/",
         "ANSIBLE_TOKEN": "your_api_token"
@@ -39,7 +41,7 @@ export AWX_MCP_USAGE_LOG_FILE=/var/log/awx-mcp/usage.jsonl   # 사용자별 귀�
 export AWX_MCP_TLS_ENABLE=true
 export AWX_MCP_TLS_CERT=/etc/awx-mcp/cert.pem
 export AWX_MCP_TLS_KEY=/etc/awx-mcp/key.pem
-uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp --serve --host 127.0.0.1 --port 8443        # sse 트랜스포트를 쓰려면 --sse 추가
+uvx awx-mcp --serve --host 127.0.0.1 --port 8443        # sse 트랜스포트를 쓰려면 --sse 추가
 ```
 
 위 명령은 같은 호스트에서만 접속할 수 있도록 `127.0.0.1`에 bind합니다. 원격 사용자가 접속하려면 같은 호스트에 TLS reverse proxy를 두고 각 호출자의 `Authorization` 헤더를 그대로 전달하세요.
@@ -55,8 +57,7 @@ uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp --serve --host 127.0
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp",
-               "awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
+      "args": ["awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
       "env": { "ANSIBLE_TOKEN": "your_api_token" }
     }
   }
@@ -78,8 +79,7 @@ uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp --serve --host 127.0
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp",
-               "awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
+      "args": ["awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
       "env": { "ANSIBLE_TOKEN": "your_api_token" }
     }
   }

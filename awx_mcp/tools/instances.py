@@ -26,7 +26,7 @@ def _ping_topology(client):
     """Return the /api/v2/ping/ payload, or {} on any error (best-effort)."""
     try:
         return client.request("GET", "/api/v2/ping/")
-    except Exception:  # noqa: BLE001 — fallback is best-effort
+    except Exception:  # fallback is best-effort
         return {}
 
 
@@ -42,25 +42,19 @@ def list_instances(
     coordinate jobs. Returns instance IDs and capacity-related fields for
     deeper inspection with get_instance.
 
-    Hostname searches are performed server-side using AWX's case-insensitive
-    partial-match filter. Prefer this over paging through the whole collection
-    when resolving a hostname to an ID.
-
     If the privileged /api/v2/instances/ collection is empty (insufficient
     RBAC), this falls back to read-only node topology from /api/v2/ping/
     (returned in its own {"results", "_source", "_note"} shape rather than
     the envelope below). The fallback is skipped when hostname is set, because
     /api/v2/ping/ cannot apply the filter and would return unfiltered rows.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        hostname: Optional full or partial instance hostname, matched
-            case-insensitively.
-        limit: Maximum number of instance results to return
-        offset: Number of instance results to skip
+        hostname: Case-insensitive partial instance hostname match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}
@@ -115,25 +109,19 @@ def list_instance_groups(
     job routing. Returns instance group IDs and names for follow-up via
     get_instance_group and scheduling diagnostics.
 
-    Instance group name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
     If the privileged /api/v2/instance_groups/ collection is empty (insufficient
     RBAC), this falls back to read-only group topology from /api/v2/ping/
     (returned in its own {"results", "_source", "_note"} shape rather than
     the envelope below). The fallback is skipped when group_name is set, because
     /api/v2/ping/ cannot apply the filter and would return unfiltered rows.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        group_name: Optional full or partial instance group name, matched
-            case-insensitively.
-        limit: Maximum number of instance group results to return
-        offset: Number of instance group results to skip
+        group_name: Case-insensitive partial instance group name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}

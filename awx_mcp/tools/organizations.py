@@ -6,9 +6,10 @@ Ansible MCP Server - Organization Management Tools
 
 from typing import Any
 
-from ..client import get_ansible_client, handle_pagination
+from ..client import get_ansible_client
 from ..server import read_tool, write_tool
 from ..utils import to_json
+from ._helpers import list_resource
 
 
 @read_tool
@@ -23,30 +24,22 @@ def list_organizations(
     users, inventories, or projects that belong to an organization. Returns
     organization records with IDs used by get_organization and create_team.
 
-    Organization name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        organization_name: Optional full or partial organization name, matched
-            case-insensitively.
-        limit: Maximum number of organization results to return
-        offset: Number of organization results to skip
+        organization_name: Case-insensitive partial organization name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
-        params: dict[str, Any] = {"limit": limit, "offset": offset}
-
-        if organization_name and organization_name.strip():
-            params["name__icontains"] = organization_name.strip()
-
-        envelope = handle_pagination(
-            client, "/api/v2/organizations/", params, with_meta=True
+        return list_resource(
+            client,
+            "/api/v2/organizations/",
+            limit=limit,
+            offset=offset,
+            name=organization_name,
         )
-        return to_json(envelope)
 
 
 @read_tool

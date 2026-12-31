@@ -7,7 +7,6 @@ Project CRUD, SCM sync, playbook listing, and project update monitoring.
 """
 
 from time import monotonic, sleep
-from typing import Any
 
 from ..client import (
     get_ansible_client,
@@ -15,7 +14,7 @@ from ..client import (
 )
 from ..server import read_tool, write_tool
 from ..utils import to_json
-from ._helpers import summarize_results
+from ._helpers import list_resource
 
 _PROJECT_SUMMARY_FIELDS = (
     "id",
@@ -40,49 +39,41 @@ def list_projects(
     workflows. Use returned project_id values with sync_project,
     list_project_playbooks, and create_job_template.
 
-    Project name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        project_name: Optional full or partial project name, matched
-            case-insensitively.
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        project_name: Case-insensitive partial project name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
         summary_only: Keep only IDs, names, status, organization, and SCM details.
     """
     with get_ansible_client() as client:
-        params: dict[str, Any] = {"limit": limit, "offset": offset}
-
-        if project_name and project_name.strip():
-            params["name__icontains"] = project_name.strip()
-
-        envelope = handle_pagination(
-            client, "/api/v2/projects/", params, with_meta=True
+        return list_resource(
+            client,
+            "/api/v2/projects/",
+            limit=limit,
+            offset=offset,
+            name=project_name,
+            summary_fields=_PROJECT_SUMMARY_FIELDS if summary_only else None,
         )
-        if summary_only:
-            envelope = summarize_results(envelope, _PROJECT_SUMMARY_FIELDS)
-        return to_json(envelope)
 
 
 @read_tool
 def get_project(project_id: int) -> str:
-    """Get details for one AWX project.
+    """Inspect SCM settings, organization and update status.
 
-    Use this when you need SCM settings, organization linkage, and update
-    status for a specific project. For project discovery across AWX,
-    use list_projects first.
-
-    Args:
-        project_id: ID of the project (from list_projects response)
+    Find project_id via list_projects.
     """
     with get_ansible_client() as client:
         project = client.request("GET", f"/api/v2/projects/{project_id}/")
         return to_json(project)
+
+
+def _normalize_scm_type(scm_type: str) -> str:
+    if scm_type not in ("", "git", "hg", "svn", "manual"):
+        raise ValueError("Invalid SCM type. Must be one of: git, hg, svn, manual")
+    return "" if scm_type == "manual" else scm_type
 
 
 @write_tool()
@@ -104,17 +95,16 @@ def create_project(
     Args:
         name: Name of the project
         organization_id: ID of the organization (from list_organizations response)
-        scm_type: SCM type (git, hg, svn, manual)
+        scm_type: SCM type (git, svn, manual or empty string).
+            Legacy hg is unsupported by AWX 24.6.1.
         scm_url: URL for the repository
         scm_branch: Branch/tag/commit to checkout
         credential_id: ID of the credential for SCM access
             (from list_credentials response)
         description: Description of the project
     """
-    if scm_type not in ["", "git", "hg", "svn", "manual"]:
-        raise ValueError("Invalid SCM type. Must be one of: git, hg, svn, manual")
-
-    if scm_type != "manual" and not scm_url:
+    scm_type = _normalize_scm_type(scm_type)
+    if scm_type and not scm_url:
         raise ValueError("SCM URL is required for non-manual SCM types")
 
     with get_ansible_client() as client:
@@ -154,13 +144,14 @@ def update_project(
     Args:
         project_id: ID of the project (from list_projects response)
         name: New name for the project
-        scm_type: New SCM type (git, hg, svn, manual)
+        scm_type: New SCM type (git, svn, manual or empty string).
+            Legacy hg is unsupported by AWX 24.6.1.
         scm_url: New URL for the repository
         scm_branch: New branch/tag/commit to checkout
         description: New description
     """
-    if scm_type is not None and scm_type not in ["", "git", "hg", "svn", "manual"]:
-        raise ValueError("Invalid SCM type. Must be one of: git, hg, svn, manual")
+    if scm_type is not None:
+        scm_type = _normalize_scm_type(scm_type)
 
     with get_ansible_client() as client:
         data = {}
@@ -222,9 +213,8 @@ def sync_project(project_id: int) -> str:
 def list_project_playbooks(project_id: int) -> str:
     """List AWX playbooks discovered in a project.
 
-    Use this after sync_project to see playbook filenames currently available
-    for job template configuration. For SCM sync run history, use
-    list_project_updates.
+    Returns a filename array, not a page. After sync_project, use these names
+    for job templates. For SCM sync history use list_project_updates.
 
     Args:
         project_id: ID of the project (from list_projects response)
@@ -252,14 +242,13 @@ def list_project_updates(
     inventory source host-discovery sync history, use list_inventory_updates
     instead.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         project_id: ID of the project (from list_projects response)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
         order_by: Sort field; prefix with "-" for descending
             (e.g. -created, created, -finished, id, status)
     """
@@ -281,8 +270,9 @@ def get_project_update(update_id: int, wait_timeout_seconds: int | None = None) 
     Use this to inspect status, timing, and result metadata for an SCM sync
     run. For inventory source sync runs, use get_inventory_update instead.
     When polling expires while the update is active, the last AWX response
-    includes wait_timed_out=true. An in-flight AWX request uses its normal
-    HTTP timeouts. Polling does not start, cancel, or restart the sync.
+    includes wait_timed_out=true. Resume with the same update_id.
+    An in-flight AWX request uses its normal HTTP timeouts. Polling does not
+    start, cancel, or restart the sync.
 
     Args:
         update_id: ID of the project update (from sync_project or list_project_updates)

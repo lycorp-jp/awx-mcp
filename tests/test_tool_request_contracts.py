@@ -263,6 +263,34 @@ def test_launch_overrides_reach_awx(tool, path, kwargs, body):
     assert len(responses.calls) == 1
 
 
+@pytest.mark.parametrize(
+    "launch,collection,key,lookup",
+    [
+        (job_templates.launch_job, "job_templates", "job", jobs.get_job),
+        (
+            job_templates.launch_job,
+            "job_templates",
+            "workflow_job",
+            workflow_jobs.get_workflow_job,
+        ),
+        (
+            workflow_templates.launch_workflow,
+            "workflow_job_templates",
+            "workflow_job",
+            workflow_jobs.get_workflow_job,
+        ),
+    ],
+)
+@responses.activate
+def test_launch_result_key_supplies_job_id(launch, collection, key, lookup):
+    responses.post(f"{BASE}/api/v2/{collection}/17/launch/", json={key: 23})
+    responses.get(f"{BASE}/api/v2/{key}s/23/", json={"status": "running"})
+
+    result = json.loads(launch(template_id=17))
+    assert result == {key: 23}
+    assert json.loads(lookup(job_id=result[key])) == {"status": "running"}
+
+
 @pytest.mark.parametrize("limit", ["", "web*"])
 @responses.activate
 def test_ad_hoc_command_builds_validated_request(limit):
@@ -466,3 +494,86 @@ def test_approval_templates_are_scoped_to_the_requested_workflow():
     )
     assert result["returned"] == 1
     assert len(responses.calls) == 1
+
+
+@pytest.mark.parametrize("scm_type", ["manual", ""])
+@responses.activate
+def test_manual_project_uses_empty_scm_type_without_url(scm_type):
+    project = {"id": 17, "scm_type": ""}
+    responses.post(
+        BASE + "/api/v2/projects/",
+        json=project,
+        match=[
+            matchers.json_params_matcher(
+                {"name": "demo", "organization": 1, "scm_type": "", "description": ""}
+            )
+        ],
+    )
+    responses.patch(
+        BASE + "/api/v2/projects/17/",
+        json=project,
+        match=[matchers.json_params_matcher({"scm_type": ""})],
+    )
+    assert json.loads(projects.create_project("demo", 1, scm_type)) == project
+    assert json.loads(projects.update_project(17, scm_type=scm_type)) == project
+    assert len(responses.calls) == 2
+
+
+@pytest.mark.parametrize("verbosity", [-1, 6])
+@responses.activate
+def test_invalid_launch_verbosity_never_sends_request(verbosity):
+    with pytest.raises(ValueError, match="verbosity"):
+        job_templates.launch_job(template_id=17, verbosity=verbosity)
+    assert len(responses.calls) == 0
+
+
+@pytest.mark.parametrize("verbosity", [None, 0, 5])
+@responses.activate
+def test_launch_verbosity_bounds_and_omission(verbosity):
+    body = {} if verbosity is None else {"verbosity": verbosity}
+    responses.post(
+        BASE + "/api/v2/job_templates/17/launch/",
+        json={"job": 18},
+        match=[matchers.json_params_matcher(body)],
+    )
+    result = job_templates.launch_job(template_id=17, verbosity=verbosity)
+    assert json.loads(result) == {"job": 18}
+    assert len(responses.calls) == 1
+
+
+@pytest.mark.parametrize("limit", [0, 2])
+@pytest.mark.parametrize(
+    "tool", [jobs.list_jobs, workflow_jobs.list_workflow_approval_templates]
+)
+@responses.activate
+def test_negative_offset_never_sends_request(tool, limit):
+    with pytest.raises(ValueError, match="offset"):
+        tool(limit=limit, offset=-1)
+    assert len(responses.calls) == 0
+
+
+@pytest.mark.parametrize("offset", [0, 1, 199, 200, 201])
+@responses.activate
+def test_list_jobs_offset_at_page_boundary(offset):
+    url = BASE + "/api/v2/jobs/"
+    rows = [{"id": i} for i in range(202)]
+    if offset < 200:
+        responses.get(
+            url,
+            json={"count": 202, "results": rows[:200], "next": url + "?page=2"},
+        )
+    if offset:
+        responses.get(
+            url,
+            json={"count": 202, "results": rows[200:], "next": None},
+            match=[matchers.query_param_matcher({"page": "2"}, strict_match=False)],
+        )
+    result = json.loads(jobs.list_jobs(limit=200, offset=offset))
+    expected = rows[offset : offset + 200]
+    assert result == {
+        "count": 202,
+        "offset": offset,
+        "returned": len(expected),
+        "results": expected,
+    }
+    assert len(responses.calls) == (2 if 0 < offset < 200 else 1)

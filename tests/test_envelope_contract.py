@@ -17,22 +17,12 @@ from unittest.mock import MagicMock, patch
 
 from awx_mcp.tools import hosts as hosts_mod
 from awx_mcp.tools import workflow_jobs as workflow_jobs_mod
-from tests.conftest import fake_client_factory
-
-
-def _paginated(rows, count=None):
-    """Shape a single-page AWX list response (count overridable)."""
-    return {
-        "count": len(rows) if count is None else count,
-        "next": None,
-        "previous": None,
-        "results": rows,
-    }
+from tests.conftest import fake_client_factory, paginated
 
 
 def test_list_tool_returns_exact_envelope_keys():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1}, {"id": 2}])
+    api.request.return_value = paginated([{"id": 1}, {"id": 2}])
 
     with patch.object(hosts_mod, "get_ansible_client", new=fake_client_factory(api)):
         out = json.loads(hosts_mod.list_hosts())
@@ -46,7 +36,7 @@ def test_default_limit_is_20():
     # the returned slice at 20 (count still reflects the server total).
     rows = [{"id": i} for i in range(25)]
     api = MagicMock()
-    api.request.return_value = _paginated(rows, count=25)
+    api.request.return_value = paginated(rows, count=25)
 
     with patch.object(hosts_mod, "get_ansible_client", new=fake_client_factory(api)):
         out = json.loads(hosts_mod.list_hosts())
@@ -60,7 +50,7 @@ def test_default_limit_is_20():
 def test_offset_is_echoed_through_tool_call():
     rows = [{"id": i} for i in range(10)]
     api = MagicMock()
-    api.request.return_value = _paginated(rows, count=10)
+    api.request.return_value = paginated(rows, count=10)
 
     with patch.object(hosts_mod, "get_ansible_client", new=fake_client_factory(api)):
         out = json.loads(hosts_mod.list_hosts(offset=7))
@@ -93,7 +83,7 @@ def test_approval_templates_count_is_client_side_after_filter():
         },
     ]
     api = MagicMock()
-    api.request.return_value = _paginated(nodes, count=3)
+    api.request.return_value = paginated(nodes, count=3)
 
     with patch.object(
         workflow_jobs_mod, "get_ansible_client", new=fake_client_factory(api)

@@ -23,19 +23,13 @@ def list_labels(
     grouping and filtering. Returns label IDs and organization linkage for
     follow-up resource association workflows.
 
-    Label name searches are performed server-side using AWX's case-insensitive
-    partial-name filter. Prefer this over paging through the whole collection
-    when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        label_name: Optional full or partial label name, matched
-            case-insensitively.
-        limit: Maximum number of label results to return
-        offset: Number of label results to skip
+        label_name: Case-insensitive partial label name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}

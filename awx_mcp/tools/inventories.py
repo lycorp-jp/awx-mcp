@@ -11,7 +11,7 @@ from typing import Any
 from ..client import get_ansible_client, handle_pagination
 from ..server import read_tool, write_tool
 from ..utils import OptionalJsonText, to_json, validate_json_str
-from ._helpers import list_resource
+from ._helpers import drop_none, list_resource
 
 _INVENTORY_SUMMARY_FIELDS = (
     "id",
@@ -40,19 +40,13 @@ def list_inventories(
     host/group container in AWX. Use returned inventory_id values with
     get_inventory, list_hosts, list_groups, and create_job_template.
 
-    Inventory name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        inventory_name: Optional full or partial inventory name, matched
-            case-insensitively.
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        inventory_name: Case-insensitive partial inventory name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
         summary_only: Keep only IDs, names, organization, inventory kind, and counts.
     """
     with get_ansible_client() as client:
@@ -68,14 +62,9 @@ def list_inventories(
 
 @read_tool
 def get_inventory(inventory_id: int) -> str:
-    """Get details for one AWX inventory.
+    """Read inventory metadata, variables and related URLs before changes.
 
-    Use this when you already have an inventory_id and need full metadata,
-    variables, and related URLs before making changes. For broad discovery,
-    use list_inventories first.
-
-    Args:
-        inventory_id: ID of the inventory (from list_inventories response)
+    Find inventory_id via list_inventories.
     """
     with get_ansible_client() as client:
         inventory = client.request("GET", f"/api/v2/inventories/{inventory_id}/")
@@ -184,21 +173,15 @@ def list_inventory_sources(
     similar) attached to inventories. For inventory containers themselves, use
     list_inventories instead.
 
-    Inventory source name searches are performed server-side using AWX's
-    case-insensitive partial-name filter. Prefer this over paging through the
-    whole collection when resolving a name to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         inventory_id: Optional ID of inventory to filter sources
             (from list_inventories response)
-        source_name: Optional full or partial inventory source name, matched
-            case-insensitively.
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        source_name: Case-insensitive partial inventory source name match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}
@@ -322,25 +305,17 @@ def update_inventory_source(
             validate_json_str(source_vars, "source_vars")
 
     with get_ansible_client() as client:
-        data: dict[str, Any] = {}
-        if name is not None:
-            data["name"] = name
-        if source is not None:
-            data["source"] = source
-        if source_path is not None:
-            data["source_path"] = source_path
-        if source_vars is not None:
-            data["source_vars"] = source_vars
-        if credential_id is not None:
-            data["credential"] = credential_id
-        if overwrite is not None:
-            data["overwrite"] = overwrite
-        if overwrite_vars is not None:
-            data["overwrite_vars"] = overwrite_vars
-        if update_on_launch is not None:
-            data["update_on_launch"] = update_on_launch
-        if description is not None:
-            data["description"] = description
+        data = drop_none(
+            name=name,
+            source=source,
+            source_path=source_path,
+            source_vars=source_vars,
+            credential=credential_id,
+            overwrite=overwrite,
+            overwrite_vars=overwrite_vars,
+            update_on_launch=update_on_launch,
+            description=description,
+        )
 
         response = client.request(
             "PATCH", f"/api/v2/inventory_sources/{source_id}/", data=data
@@ -402,14 +377,13 @@ def list_inventory_updates(
     source. For SCM repository sync history, use list_project_updates instead.
     Use returned update_id values with get_inventory_update.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         source_id: ID of the inventory source (from list_inventory_sources response)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
         order_by: Sort field; prefix with "-" for descending
             (e.g. -created, created, -finished, id, status)
     """

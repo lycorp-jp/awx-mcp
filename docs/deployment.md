@@ -4,6 +4,8 @@
 
 Use stdio for local clients and Streamable HTTP for new remote deployments. SSE is retained as a legacy compatibility transport (`--serve --sse`, `/sse`).
 
+The examples use the PyPI release. For unreleased features, use the Git launcher in the README. Include the scheme when specifying a port, for example `https://awx.example.com:8443/`.
+
 ## Deployment modes
 
 Local stdio supports either a personal API token or username/password. The central server accepts each caller’s personal token. The proxy forwards a personal token only.
@@ -17,7 +19,7 @@ Each user runs a local stdio server that talks to AWX with their own token.
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp", "awx-mcp"],
+      "args": ["awx-mcp"],
       "env": {
         "ANSIBLE_BASE_URL": "https://awx.example.com/",
         "ANSIBLE_TOKEN": "your_api_token"
@@ -39,7 +41,7 @@ export AWX_MCP_USAGE_LOG_FILE=/var/log/awx-mcp/usage.jsonl   # per-user attribut
 export AWX_MCP_TLS_ENABLE=true
 export AWX_MCP_TLS_CERT=/etc/awx-mcp/cert.pem
 export AWX_MCP_TLS_KEY=/etc/awx-mcp/key.pem
-uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp --serve --host 127.0.0.1 --port 8443        # add --sse for the sse transport
+uvx awx-mcp --serve --host 127.0.0.1 --port 8443        # add --sse for the sse transport
 ```
 
 The command above binds to `127.0.0.1` and accepts connections only from the same host. For remote users, place a TLS reverse proxy on that host and forward each caller's `Authorization` header unchanged.
@@ -55,8 +57,7 @@ Each user runs a stdio **proxy** that relays to the central server, injecting th
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp",
-               "awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
+      "args": ["awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
       "env": { "ANSIBLE_TOKEN": "your_api_token" }
     }
   }
@@ -78,8 +79,7 @@ When an admin runs a central `awx-mcp --serve` instance, users connect in one of
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp",
-               "awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
+      "args": ["awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
       "env": { "ANSIBLE_TOKEN": "your_api_token" }
     }
   }

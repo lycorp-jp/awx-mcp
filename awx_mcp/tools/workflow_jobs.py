@@ -36,15 +36,14 @@ def list_workflow_jobs(
     For single playbook runs, use list_jobs instead.
     For AWX maintenance executions, use list_system_jobs instead.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         status: Filter by job status
             (pending, waiting, running, successful, failed, canceled)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
         order_by: Sort field; prefix with "-" for descending
             (e.g. -created, created, -finished, id, status)
         created_after: Return runs created strictly after this ISO 8601 timestamp
@@ -70,16 +69,10 @@ def list_workflow_jobs(
 
 @read_tool
 def get_workflow_job(job_id: int) -> str:
-    """Get details for a single AWX workflow orchestration run.
+    """Track workflow status and node progress by job_id.
 
-    Use this after launch_workflow or relaunch_workflow_job to track run status
-    and node progress.
-    For single playbook job details, use get_job.
-    For AWX maintenance run details, use get_system_job.
-
-    Args:
-        job_id: ID of the workflow job (from list_workflow_jobs,
-            launch_workflow, or relaunch_workflow_job response)
+    Use the ID from list_workflow_jobs, launch_workflow or relaunch_workflow_job.
+    For playbooks use get_job, for maintenance get_system_job.
     """
     with get_ansible_client() as client:
         job = client.request("GET", f"/api/v2/workflow_jobs/{job_id}/")
@@ -132,15 +125,14 @@ def list_workflow_job_nodes(job_id: int, limit: int = 20, offset: int = 0) -> st
     Pair with get_workflow_job for overall status and list_workflow_approvals
     for pending approvals.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         job_id: ID of the workflow job
             (from list_workflow_jobs or launch_workflow response)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}
@@ -168,14 +160,13 @@ def list_workflow_approvals(
     Returns approval_id values for follow-up with get_workflow_approval,
     approve_workflow, or deny_workflow.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         status: Filter by status (pending, successful, failed)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}
@@ -268,9 +259,13 @@ def list_workflow_approval_templates(
     Args:
         workflow_template_id: Optional workflow job template ID to filter nodes
             (from list_workflow_templates)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
     """
+    # This tool applies the offset locally after filtering all nodes.
+    if offset < 0:
+        raise ValueError("offset must be non-negative.")
+
     with get_ansible_client() as client:
         if workflow_template_id is not None:
             endpoint = (

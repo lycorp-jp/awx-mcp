@@ -20,13 +20,7 @@ from awx_mcp.tools import organizations as organizations_mod
 from awx_mcp.tools import rbac as rbac_mod
 from awx_mcp.tools import teams as teams_mod
 from awx_mcp.tools import workflow_jobs as workflow_jobs_mod
-from tests.conftest import TOOL_ERRORS, fake_client_factory
-
-
-def _paginated(rows):
-    """Shape a single-page AWX list response."""
-    return {"count": len(rows), "next": None, "previous": None, "results": rows}
-
+from tests.conftest import TOOL_ERRORS, fake_client_factory, paginated
 
 # ---------------------------------------------------------------------------
 # organizations.py
@@ -35,7 +29,7 @@ def _paginated(rows):
 
 def test_list_organizations_sends_limit_offset():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "name": "Default"}])
+    api.request.return_value = paginated([{"id": 1, "name": "Default"}])
 
     with patch.object(
         organizations_mod, "get_ansible_client", new=fake_client_factory(api)
@@ -160,7 +154,7 @@ def test_delete_organization_returns_success_envelope():
 
 def test_list_teams_without_organization_hits_global_endpoint():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "name": "Team1"}])
+    api.request.return_value = paginated([{"id": 1, "name": "Team1"}])
 
     with patch.object(teams_mod, "get_ansible_client", new=fake_client_factory(api)):
         out = json.loads(teams_mod.list_teams())
@@ -174,7 +168,7 @@ def test_list_teams_without_organization_hits_global_endpoint():
 
 def test_list_teams_scoped_to_organization():
     api = MagicMock()
-    api.request.return_value = _paginated([])
+    api.request.return_value = paginated([])
 
     with patch.object(teams_mod, "get_ansible_client", new=fake_client_factory(api)):
         teams_mod.list_teams(organization_id=3)
@@ -239,7 +233,7 @@ def test_delete_team_returns_success_envelope():
 
 def test_list_roles_paginates_global_endpoint():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "name": "Admin"}])
+    api.request.return_value = paginated([{"id": 1, "name": "Admin"}])
 
     with patch.object(rbac_mod, "get_ansible_client", new=fake_client_factory(api)):
         out = json.loads(rbac_mod.list_roles(limit=20, offset=0))
@@ -330,7 +324,7 @@ def test_revoke_role_from_team_sets_disassociate_flag():
 
 def test_list_object_roles_valid_type_hits_scoped_endpoint():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "name": "Admin"}])
+    api.request.return_value = paginated([{"id": 1, "name": "Admin"}])
 
     with patch.object(rbac_mod, "get_ansible_client", new=fake_client_factory(api)):
         out = json.loads(
@@ -365,7 +359,7 @@ def test_list_object_roles_invalid_type_returns_error_without_calling_client():
 
 def test_list_notification_templates_paginates():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "name": "Slack"}])
+    api.request.return_value = paginated([{"id": 1, "name": "Slack"}])
 
     with patch.object(
         notifications_mod, "get_ansible_client", new=fake_client_factory(api)
@@ -414,7 +408,7 @@ def test_test_notification_template_posts_to_test_endpoint():
 
 def test_list_workflow_jobs_without_status_omits_filter():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "status": "successful"}])
+    api.request.return_value = paginated([{"id": 1, "status": "successful"}])
 
     with patch.object(
         workflow_jobs_mod, "get_ansible_client", new=fake_client_factory(api)
@@ -432,7 +426,7 @@ def test_list_workflow_jobs_without_status_omits_filter():
 
 def test_list_workflow_jobs_with_status_filters():
     api = MagicMock()
-    api.request.return_value = _paginated([])
+    api.request.return_value = paginated([])
 
     with patch.object(
         workflow_jobs_mod, "get_ansible_client", new=fake_client_factory(api)
@@ -458,7 +452,7 @@ def test_get_workflow_job_uses_detail_endpoint():
 
 def test_list_workflow_job_nodes_scopes_to_job():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "job": 9}])
+    api.request.return_value = paginated([{"id": 1, "job": 9}])
 
     with patch.object(
         workflow_jobs_mod, "get_ansible_client", new=fake_client_factory(api)
@@ -474,7 +468,7 @@ def test_list_workflow_job_nodes_scopes_to_job():
 
 def test_list_workflow_approvals_without_status_omits_filter():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1, "status": "pending"}])
+    api.request.return_value = paginated([{"id": 1, "status": "pending"}])
 
     with patch.object(
         workflow_jobs_mod, "get_ansible_client", new=fake_client_factory(api)
@@ -492,7 +486,7 @@ def test_list_workflow_approvals_without_status_omits_filter():
 
 def test_list_workflow_approvals_with_status_filters():
     api = MagicMock()
-    api.request.return_value = _paginated([])
+    api.request.return_value = paginated([])
 
     with patch.object(
         workflow_jobs_mod, "get_ansible_client", new=fake_client_factory(api)
