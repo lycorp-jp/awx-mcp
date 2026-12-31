@@ -9,6 +9,8 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 ## [Unreleased]
 
 ### Changed
+- Shorten MCP tool descriptions and clarify launch IDs, workflow node inspection,
+  and pagination exceptions without changing tool schemas or responses.
 - Add optional Job and Workflow Job creation-time filters, Job Template filtering,
   compact list results, failed-event filtering, and bounded stdout with opt-in Event recovery.
 - Document running and installing the shared server and client proxy from PyPI
@@ -19,6 +21,11 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 ### Added
 - Add optional polling for project update completion and a server-side Job Template
   allowlist for regular Job launches and relaunches.
+
+### Fixed
+- Send the empty SCM type expected by AWX for manual projects on create and update.
+- Reject Job launch verbosity outside 0–5 before sending the request to AWX.
+- Reject negative pagination offsets to avoid returning duplicate rows on the next page.
 
 ## [1.1.0] - 2026-12-31
 

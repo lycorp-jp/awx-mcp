@@ -24,7 +24,7 @@ def package_version() -> str:
         from importlib.metadata import version
 
         return version("awx-mcp")
-    except Exception:  # noqa: BLE001 — metadata absent in an uninstalled checkout
+    except Exception:  # metadata absent in an uninstalled checkout
         return "unknown"
 
 

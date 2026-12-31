@@ -20,13 +20,7 @@ import pytest
 
 from awx_mcp.tools import instances as instances_mod
 from awx_mcp.tools import system as system_mod
-from tests.conftest import fake_client_factory
-
-
-def _paginated(rows):
-    """Shape a single-page AWX list response."""
-    return {"count": len(rows), "next": None, "previous": None, "results": rows}
-
+from tests.conftest import fake_client_factory, paginated
 
 # ---------------------------------------------------------------------------
 # list_activity_stream
@@ -35,7 +29,7 @@ def _paginated(rows):
 
 def test_activity_stream_object_type_and_id_uses_resource_subendpoint():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 1}])
+    api.request.return_value = paginated([{"id": 1}])
 
     with patch.object(system_mod, "get_ansible_client", new=fake_client_factory(api)):
         out = system_mod.list_activity_stream(
@@ -56,7 +50,7 @@ def test_activity_stream_object_type_and_id_uses_resource_subendpoint():
 
 def test_activity_stream_inventory_pluralizes_collection_path():
     api = MagicMock()
-    api.request.return_value = _paginated([])
+    api.request.return_value = paginated([])
 
     with patch.object(system_mod, "get_ansible_client", new=fake_client_factory(api)):
         system_mod.list_activity_stream(object_type="inventory", object_id=1218)
@@ -66,7 +60,7 @@ def test_activity_stream_inventory_pluralizes_collection_path():
 
 def test_activity_stream_type_only_filters_global_by_object1():
     api = MagicMock()
-    api.request.return_value = _paginated([{"id": 7}])
+    api.request.return_value = paginated([{"id": 7}])
 
     with patch.object(system_mod, "get_ansible_client", new=fake_client_factory(api)):
         system_mod.list_activity_stream(object_type="job_template")
@@ -79,7 +73,7 @@ def test_activity_stream_type_only_filters_global_by_object1():
 @pytest.mark.parametrize("kind", ["schedule", "notification_template", "label"])
 def test_activity_stream_without_per_object_route_requires_a_type_only_filter(kind):
     api = MagicMock()
-    api.request.return_value = _paginated([])
+    api.request.return_value = paginated([])
     with patch.object(system_mod, "get_ansible_client", new=fake_client_factory(api)):
         with pytest.raises(ValueError, match="no per-object activity stream"):
             system_mod.list_activity_stream(object_type=kind, object_id=5)
@@ -92,7 +86,7 @@ def test_activity_stream_without_per_object_route_requires_a_type_only_filter(ki
 
 def test_activity_stream_unknown_type_with_id_falls_back_to_global_filter():
     api = MagicMock()
-    api.request.return_value = _paginated([])
+    api.request.return_value = paginated([])
 
     with patch.object(system_mod, "get_ansible_client", new=fake_client_factory(api)):
         system_mod.list_activity_stream(object_type="widget", object_id=5)
@@ -105,7 +99,7 @@ def test_activity_stream_unknown_type_with_id_falls_back_to_global_filter():
 
 def test_activity_stream_no_filter_hits_global_endpoint():
     api = MagicMock()
-    api.request.return_value = _paginated([])
+    api.request.return_value = paginated([])
 
     with patch.object(system_mod, "get_ansible_client", new=fake_client_factory(api)):
         system_mod.list_activity_stream()
@@ -132,7 +126,7 @@ def _route(primary_endpoint, primary_rows):
         if endpoint == "/api/v2/ping/":
             return _PING
         if endpoint == primary_endpoint:
-            return _paginated(primary_rows)
+            return paginated(primary_rows)
         raise AssertionError(f"unexpected endpoint {endpoint}")
 
     return _side_effect

@@ -8,6 +8,7 @@ MCPServer instance, environment configuration, and logging setup.
 
 import asyncio
 import contextvars
+import inspect
 import json
 import logging
 import os
@@ -15,6 +16,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from textwrap import dedent
 from typing import Any
 from urllib.parse import urlparse
 
@@ -103,27 +105,20 @@ def _verify_preset_account(preset: str) -> None:
     raise MCPError(-32000, f"The AWX account is not eligible for the {preset} preset.")
 
 
-# Sent to the client in the initialize result. Clients surface it to the model
-# before any tool call, so it carries the cross-cutting conventions that would
-# otherwise be rediscovered (or missed) one tool description at a time.
+# Keep constraints in the tool descriptions too, as clients may omit instructions.
 SERVER_INSTRUCTIONS = """\
-awx-mcp exposes the AWX (Ansible automation controller) REST API v2.
-
-Conventions that apply to every tool:
-- list_* tools return {"count", "returned", "offset", "results"}. `count` is the
-  server-side total. When offset + returned < count, call again with
-  offset = offset + returned. The default page size is 20.
-- To turn a name into an ID, pass the list tool's name argument
-  (e.g. list_job_templates(template_name=...)) instead of paging everything.
-  It is a case-insensitive partial match, so check `count` for ambiguity.
-- Before changing or deleting something, get_* it first and confirm with the
-  user. Tools annotated destructive (delete_*, revoke_*, cancel_*) cannot be
-  undone.
-- launch_job / launch_workflow return immediately with a job ID. Poll get_job /
-  get_workflow_job until `status` is successful, failed, error or canceled,
-  then read get_job_stdout for the output.
-- Errors from AWX (401/403/404/400) are returned verbatim. A 403 means the
-  caller's AWX token lacks the role; do not retry it unchanged.
+AWX (Ansible automation controller) REST API v2. Use only available tools.
+- Pages contain count (total), returned, offset and results. Default limit: 20.
+  If offset + returned < count, advance offset by returned. Stop on no progress.
+  list_project_playbooks returns a filename array. Topology fallbacks may omit count.
+- Find IDs via name filters such as list_job_templates(template_name=...).
+  Matches are partial and case-insensitive. Check for ambiguity.
+- Before changes or deletion, inspect the target with get_* and confirm with
+  the user. Destructive actions (delete_*, revoke_*, cancel_*) cannot be undone.
+- Launches are asynchronous. Pass job to get_job(job_id), or workflow_job to
+  get_workflow_job(job_id). Poll until successful, failed, error or canceled.
+  Read get_job_stdout for playbooks and list_workflow_job_nodes for workflows.
+- A 403 indicates insufficient permissions. Do not retry unchanged.
 """
 
 # Initialize the MCP server. Unlike mcp 1.x FastMCP, MCPServer takes no
@@ -305,7 +300,7 @@ def get_request_header(name: str) -> str | None:
         return None
     try:
         return headers.get(name)
-    except Exception:  # noqa: BLE001 — header access must never fail a tool
+    except Exception:  # header access must never fail a tool
         return None
 
 
@@ -464,6 +459,12 @@ def maybe_credential_management_tool(func):
     )
 
 
+def _tool_description(func: Callable[..., Any]) -> str:
+    """Trim source indentation but preserve argument and paragraph boundaries."""
+    body, _, args = (inspect.getdoc(func) or "").partition("\n\nArgs:\n")
+    return f"{body}\n{dedent(args)}" if args else body
+
+
 def register_tools(target: MCPServer, settings: Settings) -> list[str]:
     """Expose the selected toolsets and gates, replacing previous registration.
 
@@ -503,6 +504,7 @@ def register_tools(target: MCPServer, settings: Settings) -> list[str]:
         )
         target.tool(
             title=tool_title(spec.func.__name__),
+            description=_tool_description(spec.func),
             annotations=spec.annotations,
             structured_output=False,
         )(_surface_tool_errors(instrument_tool(func)))

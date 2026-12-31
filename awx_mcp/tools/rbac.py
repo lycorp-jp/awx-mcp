@@ -20,13 +20,12 @@ def list_roles(limit: int = 20, offset: int = 0) -> str:
     roles available for one specific resource instance, use list_object_roles
     instead.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params = {"limit": limit, "offset": offset}
@@ -147,16 +146,15 @@ def list_object_roles(
     project, template, team, organization, or credential. For global role
     definitions across all resources, use list_roles instead.
 
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
         resource_type: Resource type (inventories, projects, job_templates,
             workflow_job_templates, organizations, teams, credentials)
         resource_id: ID of the resource (from the corresponding list_* response)
-        limit: Maximum number of results to return
-        offset: Number of results to skip
+        limit: Max rows.
+        offset: Rows to skip.
     """
     valid_types = [
         "inventories",

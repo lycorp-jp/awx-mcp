@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from awx_mcp.tools import jobs as jobs_mod
-from tests.conftest import TOOL_ERRORS, fake_client_factory
+from tests.conftest import TOOL_ERRORS, fake_client_factory, paginated
 
 
 def _call(fake_client, fn, *args, **kwargs):
@@ -55,12 +55,8 @@ def test_relaunch_job_posts_to_relaunch_endpoint(fake_client):
     assert (method, endpoint) == ("POST", "/api/v2/jobs/12/relaunch/")
 
 
-def _paginated(rows):
-    return {"count": len(rows), "next": None, "previous": None, "results": rows}
-
-
 def test_get_job_events_paginates_the_events_endpoint(fake_client):
-    fake_client.request.return_value = _paginated([{"id": 1, "event": "runner_on_ok"}])
+    fake_client.request.return_value = paginated([{"id": 1, "event": "runner_on_ok"}])
     out = json.loads(_call(fake_client, jobs_mod.get_job_events, 5))
     assert fake_client.request.call_args.args == ("GET", "/api/v2/jobs/5/job_events/")
     assert out["results"][0]["event"] == "runner_on_ok"
@@ -68,7 +64,7 @@ def test_get_job_events_paginates_the_events_endpoint(fake_client):
 
 
 def test_get_job_host_summaries_paginates_the_summaries_endpoint(fake_client):
-    fake_client.request.return_value = _paginated(
+    fake_client.request.return_value = paginated(
         [{"host_name": "web1", "failed": False}]
     )
     out = json.loads(_call(fake_client, jobs_mod.get_job_host_summaries, 5))

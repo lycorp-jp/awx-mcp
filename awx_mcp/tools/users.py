@@ -30,19 +30,13 @@ def list_users(
     RBAC roles in the organizations -> teams -> users model. Returns user IDs
     for get_user, update_user, delete_user, and grant_role_to_user.
 
-    Username searches are performed server-side using AWX's case-insensitive
-    partial-match filter. Prefer this over paging through the whole collection
-    when resolving a username to an ID.
-
-    Returns a JSON envelope {count, returned, offset, results}. count is the
-    server-side total; if offset + returned < count, call again with
-    offset=offset+returned to page through.
+    Page {count, returned, offset, results}. While offset + returned < count
+    (total), advance offset by returned.
 
     Args:
-        username: Optional full or partial username, matched
-            case-insensitively.
-        limit: Maximum number of user results to return
-        offset: Number of user results to skip
+        username: Case-insensitive partial username match on AWX.
+        limit: Max rows.
+        offset: Rows to skip.
     """
     with get_ansible_client() as client:
         params: dict[str, Any] = {"limit": limit, "offset": offset}

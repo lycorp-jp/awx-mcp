@@ -385,7 +385,7 @@ Shared Automation 実行環境が存在するか確認してください。私�
 | `copy_credential` | Write | Copy an AWX credential. |
 | `create_credential` | Write | Create an AWX credential. |
 | `delete_credential` | Write | Delete an AWX credential. |
-| `get_credential` | Read | Get details for one AWX credential. |
+| `get_credential` | Read | Inspect credential metadata and input structure before assignment or updates. |
 | `list_credential_types` | Read | List AWX credential types. |
 | `list_credentials` | Read | List AWX credentials. |
 | `update_credential` | Write | Update AWX credential metadata or inputs. |
@@ -404,7 +404,7 @@ Shared Automation 実行環境が存在するか確認してください。私�
 
 | Tool | Access | Summary |
 |------|--------|---------|
-| `add_host_to_group` | Write | Associate an existing AWX host with a group. |
+| `add_host_to_group` | Write | Add an existing inventory host to a group. |
 | `create_group` | Write | Create an AWX group inside an inventory. |
 | `delete_group` | Write | Delete an AWX group. |
 | `get_group` | Read | Get details for one AWX group. |
@@ -416,9 +416,9 @@ Shared Automation 実行環境が存在するか確認してください。私�
 
 | Tool | Access | Summary |
 |------|--------|---------|
-| `create_host` | Write | Create an AWX host in an inventory. |
-| `delete_host` | Write | Delete an AWX host. |
-| `get_host` | Read | Get details for one AWX host. |
+| `create_host` | Write | Create a machine record by name or IP in an inventory. |
+| `delete_host` | Write | Permanently delete the AWX host record and detach all group memberships. |
+| `get_host` | Read | Inspect host variables, inventory and state before changes. |
 | `list_hosts` | Read | List AWX hosts. |
 | `update_host` | Write | Update AWX host metadata and variables. |
 
@@ -440,7 +440,7 @@ Shared Automation 実行環境が存在するか確認してください。私�
 | `create_inventory_source` | Write | Create an AWX inventory source for dynamic host sync. |
 | `delete_inventory` | Write | Delete an AWX inventory. |
 | `delete_inventory_source` | Write | Delete an AWX inventory source. |
-| `get_inventory` | Read | Get details for one AWX inventory. |
+| `get_inventory` | Read | Read inventory metadata, variables and related URLs before changes. |
 | `get_inventory_source` | Read | Get details for one AWX inventory source. |
 | `get_inventory_update` | Read | Get details for one AWX inventory update. |
 | `list_inventories` | Read | List AWX inventories. |
@@ -460,7 +460,7 @@ Shared Automation 実行環境が存在するか確認してください。私�
 | `delete_job_template` | Write | Delete an AWX job template. |
 | `delete_job_template_survey` | Write | Delete the survey spec from an AWX job template. |
 | `disassociate_credential_from_template` | Write | Disassociate a credential from an AWX job template. |
-| `get_job_template` | Read | Get details for a specific AWX job template. |
+| `get_job_template` | Read | Inspect playbook, inventory and launch settings before launch_job. |
 | `get_job_template_survey` | Read | Get the survey spec for an AWX job template. |
 | `launch_job` | Write | Launch a single AWX playbook execution from a job template. |
 | `list_job_templates` | Read | List AWX job templates for single playbook executions. |
@@ -472,12 +472,12 @@ Shared Automation 実行環境が存在するか確認してください。私�
 
 | Tool | Access | Summary |
 |------|--------|---------|
-| `cancel_job` | Write | Cancel a running AWX regular playbook job. |
-| `get_job` | Read | Get details for a single AWX playbook execution job. |
-| `get_job_events` | Read | Get event stream records for a specific AWX regular job. |
-| `get_job_host_summaries` | Read | Get AWX per-host result summaries for a regular playbook job. |
-| `get_job_stdout` | Read | Get stdout logs for a specific AWX regular playbook job. |
-| `list_jobs` | Read | List AWX regular playbook jobs, optionally filtered by status. |
+| `cancel_job` | Write | Stop a running playbook job. |
+| `get_job` | Read | Track a playbook run by job_id from list_jobs, launch_job or relaunch_job. |
+| `get_job_events` | Read | Read task history for a regular job. |
+| `get_job_host_summaries` | Read | Read per-host successes, changes and failures for a regular job. |
+| `get_job_stdout` | Read | Read rendered output of a regular playbook job. |
+| `list_jobs` | Read | List regular playbook runs, newest first. |
 | `relaunch_job` | Write | Relaunch a completed or failed AWX regular playbook job. |
 
 ### `labels` (2 tools)
@@ -512,7 +512,7 @@ Shared Automation 実行環境が存在するか確認してください。私�
 | `cancel_project_update` | Write | Cancel a running AWX project update. |
 | `create_project` | Write | Create an AWX project for playbook content. |
 | `delete_project` | Write | Delete an AWX project. |
-| `get_project` | Read | Get details for one AWX project. |
+| `get_project` | Read | Inspect SCM settings, organization and update status. |
 | `get_project_update` | Read | Get details for one AWX project update. |
 | `get_project_update_stdout` | Read | Get AWX stdout logs for a project update. |
 | `list_project_playbooks` | Read | List AWX playbooks discovered in a project. |
@@ -550,7 +550,7 @@ Shared Automation 実行環境が存在するか確認してください。私�
 | `get_ansible_version` | Read | Get AWX/Ansible controller version and health information. |
 | `get_config` | Read | Get AWX instance configuration metadata. |
 | `get_dashboard_stats` | Read | Get AWX dashboard summary statistics. |
-| `get_system_job` | Read | Get details for a specific AWX maintenance system job run. |
+| `get_system_job` | Read | Track maintenance status, result and timing by job_id. |
 | `get_system_job_template` | Read | Get details for a specific AWX system job template. |
 | `launch_system_job` | Write | Launch an AWX maintenance system job from a system job template. |
 | `list_activity_stream` | Read | List AWX activity stream audit entries. |
@@ -586,7 +586,7 @@ Shared Automation 実行環境が存在するか確認してください。私�
 | `deny_workflow` | Write | Deny a pending AWX workflow approval request. |
 | `get_workflow_approval` | Read | Get details for a specific AWX workflow approval request. |
 | `get_workflow_approval_template` | Read | Get a workflow job template node by ID (may or may not be an approval node). |
-| `get_workflow_job` | Read | Get details for a single AWX workflow orchestration run. |
+| `get_workflow_job` | Read | Track workflow status and node progress by job_id. |
 | `list_workflow_approval_templates` | Read | List AWX workflow approval template nodes. |
 | `list_workflow_approvals` | Read | List AWX workflow approval requests, optionally filtered by status. |
 | `list_workflow_job_nodes` | Read | List node outcomes for an executed AWX workflow job. |
@@ -606,7 +606,7 @@ Shared Automation 実行環境が存在するか確認してください。私�
 | `delete_workflow_template` | Write | Delete an AWX workflow template. |
 | `delete_workflow_template_node` | Write | Delete an AWX workflow template node. |
 | `delete_workflow_template_survey` | Write | Delete the survey spec from an AWX workflow template. |
-| `get_workflow_template` | Read | Get details for a specific AWX workflow template. |
+| `get_workflow_template` | Read | Inspect orchestration and readiness before launch_workflow. |
 | `get_workflow_template_node` | Read | Get details for a specific AWX workflow template node. |
 | `get_workflow_template_survey` | Read | Get the survey spec for an AWX workflow template. |
 | `launch_workflow` | Write | Launch an AWX multi-step workflow from a workflow template. |

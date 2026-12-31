@@ -448,7 +448,7 @@ def _revoke_token_at_shutdown(base_url: str, token: str | None, token_id: int) -
             timeout=5,
         )
         logger.debug("Token %s revoke status: %s", token_id, resp.status_code)
-    except Exception as e:  # noqa: BLE001 — best-effort cleanup
+    except Exception as e:  # best-effort cleanup
         logger.debug("Token %s revoke failed (best-effort): %s", token_id, e)
 
 
@@ -638,6 +638,8 @@ def handle_pagination(
     # Extract custom pagination params (not native AWX API params)
     max_results = params.pop("limit", None)
     offset = params.pop("offset", 0)
+    if offset < 0:
+        raise ValueError("offset must be non-negative.")
 
     # Zero-limit guard: caller asked for nothing, skip HTTP entirely.
     if max_results is not None and max_results <= 0:

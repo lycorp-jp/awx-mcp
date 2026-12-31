@@ -8,7 +8,8 @@ import pytest
 import responses
 from responses import matchers
 
-from awx_mcp.tools import groups, hosts
+from awx_mcp.tools import groups, hosts, organizations, projects
+from tests.conftest import paginated
 
 BASE = "https://test.example.com"
 
@@ -73,3 +74,42 @@ def test_scoped_list_keeps_zero_id_and_trimmed_name_filter(tool, kwargs, path):
         "offset": 2,
         "results": [{"id": 9}],
     }
+
+
+@pytest.mark.parametrize(
+    "tool,kwargs,path,expected",
+    [
+        (
+            projects.list_projects,
+            {"project_name": "  web  ", "summary_only": True},
+            "/api/v2/projects/",
+            {"id": 4, "name": "web"},
+        ),
+        (
+            organizations.list_organizations,
+            {"organization_name": "  web  "},
+            "/api/v2/organizations/",
+            {"id": 4, "name": "web", "description": "full"},
+        ),
+    ],
+)
+@responses.activate
+def test_named_list_preserves_offset_and_projection(tool, kwargs, path, expected):
+    responses.get(
+        BASE + path,
+        match=[
+            matchers.query_param_matcher(
+                {"page_size": "2", "page": "2", "name__icontains": "web"}
+            )
+        ],
+        json=paginated(
+            [{"id": 3}, {"id": 4, "name": "web", "description": "full"}], count=4
+        ),
+    )
+    assert json.loads(tool(**kwargs, limit=2, offset=3)) == {
+        "count": 4,
+        "returned": 1,
+        "offset": 3,
+        "results": [expected],
+    }
+    assert len(responses.calls) == 1

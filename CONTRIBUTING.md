@@ -205,7 +205,7 @@ git commit -s -m "Commit message"
 ```
 
 This will automatically add the Signed-off-by line to your commit message.
-The [DCO workflow](.github/workflows/dco.yml) enforces this on every pull
+The [DCO job](.github/workflows/ci.yml) enforces this on every pull
 request — commits without a `Signed-off-by` trailer fail the check. To fix an
 existing branch: `git rebase --signoff origin/main && git push --force-with-lease`.
 
