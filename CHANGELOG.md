@@ -11,6 +11,8 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 ### Changed
 - Document running and installing the shared server and client proxy from PyPI
   with uvx, uv tool install, and pip.
+- Add a connection diagnostic CLI and document multi-environment setup, deployment,
+  and read-only Job triage.
 
 ## [1.1.0] - 2026-12-31
 
