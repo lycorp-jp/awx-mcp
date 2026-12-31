@@ -489,3 +489,25 @@ def test_manual_project_uses_empty_scm_type_without_url(scm_type):
     assert json.loads(projects.create_project("demo", 1, scm_type)) == project
     assert json.loads(projects.update_project(17, scm_type=scm_type)) == project
     assert len(responses.calls) == 2
+
+
+@pytest.mark.parametrize("verbosity", [-1, 6])
+@responses.activate
+def test_invalid_launch_verbosity_never_sends_request(verbosity):
+    with pytest.raises(ValueError, match="verbosity"):
+        job_templates.launch_job(template_id=17, verbosity=verbosity)
+    assert len(responses.calls) == 0
+
+
+@pytest.mark.parametrize("verbosity", [None, 0, 5])
+@responses.activate
+def test_launch_verbosity_bounds_and_omission(verbosity):
+    body = {} if verbosity is None else {"verbosity": verbosity}
+    responses.post(
+        BASE + "/api/v2/job_templates/17/launch/",
+        json={"job": 18},
+        match=[matchers.json_params_matcher(body)],
+    )
+    result = job_templates.launch_job(template_id=17, verbosity=verbosity)
+    assert json.loads(result) == {"job": 18}
+    assert len(responses.calls) == 1

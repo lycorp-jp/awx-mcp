@@ -22,6 +22,7 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 
 ### Fixed
 - Send the empty SCM type expected by AWX for manual projects on create and update.
+- Reject Job launch verbosity outside 0–5 before sending the request to AWX.
 
 ## [1.1.0] - 2026-12-31
 
