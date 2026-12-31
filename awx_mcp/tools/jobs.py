@@ -97,11 +97,20 @@ def relaunch_job(job_id: int) -> str:
     Use this to rerun one playbook execution with the same template context.
     Returns a new job object with a new job_id for tracking via get_job.
     For multi-step workflow reruns, use relaunch_workflow_job instead.
+    A server-configured Job Template allowlist may restrict this operation.
 
     Args:
         job_id: ID of the job to relaunch (from list_jobs or get_job)
     """
+    from ..settings import get_settings
+    from ._helpers import require_allowed_job_template
+
     with get_ansible_client() as client:
+        allowed_ids = get_settings().allowed_job_template_ids
+        if allowed_ids is not None:
+            job = client.request("GET", f"/api/v2/jobs/{job_id}/")
+            template_id = job.get("job_template") if isinstance(job, dict) else None
+            require_allowed_job_template(template_id, allowed_ids)
         response = client.request("POST", f"/api/v2/jobs/{job_id}/relaunch/")
         return to_json(response)
 

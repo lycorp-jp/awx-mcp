@@ -60,6 +60,13 @@ ENV_VARS: tuple[EnvSpec, ...] = (
         "bool",
     ),
     EnvSpec(
+        "AWX_MCP_ALLOWED_JOB_TEMPLATE_IDS",
+        "allowed_job_template_ids",
+        None,
+        "Server-side allowlist for regular job launch and relaunch.",
+        "positive_ids",
+    ),
+    EnvSpec(
         "AWX_MCP_TOOLSETS",
         "toolsets",
         None,
@@ -193,6 +200,11 @@ def _parse(spec: EnvSpec, value: str) -> Any:
         return parse_toolsets(value)
     if spec.kind == "tools":
         return parse_tools(value)
+    if spec.kind == "positive_ids":
+        ids = [part.strip() for part in value.split(",")]
+        if not all(part.isascii() and part.isdecimal() for part in ids):
+            raise ValueError(f"{spec.name} must contain comma-separated positive IDs.")
+        return tuple(dict.fromkeys(map(int, ids)))
     return value or None
 
 
@@ -230,6 +242,9 @@ class Settings:
     remote_url: str | None = _DEFAULTS["remote_url"]
     auth_mode: str = "static"
     transport: str = "stdio"
+    allowed_job_template_ids: tuple[int, ...] | None = _DEFAULTS[
+        "allowed_job_template_ids"
+    ]
 
     def __post_init__(self) -> None:
         if self.base_url and not urlparse(self.base_url).scheme:
@@ -246,6 +261,17 @@ class Settings:
             raise ValueError("auth_mode must be static or passthrough.")
         if self.transport not in {"stdio", "sse", "streamable-http", "proxy"}:
             raise ValueError("Unknown transport.")
+        if self.allowed_job_template_ids is not None and (
+            not self.allowed_job_template_ids
+            or any(
+                type(value) is not int or value <= 0
+                for value in self.allowed_job_template_ids
+            )
+        ):
+            raise ValueError(
+                "AWX_MCP_ALLOWED_JOB_TEMPLATE_IDS must contain "
+                "comma-separated positive IDs."
+            )
         if self.preset is not None and self.preset not in PRESET_NAMES:
             raise ValueError(
                 "AWX_MCP_PRESET must be normal, custom, auditor, or administrator."
@@ -320,6 +346,11 @@ class Settings:
                 raise ValueError(
                     "--toolsets/AWX_MCP_TOOLSETS is not supported with --remote. "
                     "Configure toolsets on the central --serve server."
+                )
+            if self.allowed_job_template_ids is not None:
+                raise ValueError(
+                    "Configure AWX_MCP_ALLOWED_JOB_TEMPLATE_IDS on the central "
+                    "--serve server when using --remote."
                 )
             if self.preset not in (None, "custom"):
                 raise ValueError(

@@ -258,6 +258,7 @@ def launch_job(
     Track progress with get_job and fetch logs with get_job_stdout.
     For multi-step orchestration, use launch_workflow; for maintenance tasks,
     use launch_system_job.
+    A server-configured Job Template allowlist may restrict this operation.
 
     Args:
         template_id: ID of the job template
@@ -272,6 +273,12 @@ def launch_job(
         scm_branch: Override SCM branch for the project
         diff_mode: Override diff mode setting
     """
+    from ..settings import get_settings
+    from ._helpers import require_allowed_job_template
+
+    allowed_ids = get_settings().allowed_job_template_ids
+    if allowed_ids is not None:
+        require_allowed_job_template(template_id, allowed_ids)
     if extra_vars is not None:
         validate_json_str(extra_vars, "extra_vars")
 
