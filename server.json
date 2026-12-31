@@ -3,7 +3,7 @@
   "name": "io.github.lycorp-jp/awx-mcp",
   "title": "AWX MCP Server",
   "description": "Manage AWX and Ansible Tower automation through MCP with per-user authentication and read-only mode.",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "repository": {
     "url": "https://github.com/lycorp-jp/awx-mcp",
     "source": "github"
@@ -12,7 +12,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/lycorp-jp/awx-mcp:1.0.0",
+      "identifier": "ghcr.io/lycorp-jp/awx-mcp:1.2.0",
       "runtimeHint": "docker",
       "transport": { "type": "stdio" },
       "runtimeArguments": [

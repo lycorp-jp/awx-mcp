@@ -8,6 +8,8 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-31
+
 ### Changed
 - Shorten MCP tool descriptions and clarify launch IDs, workflow node inspection,
   and pagination exceptions without changing tool schemas or responses.
@@ -26,6 +28,12 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 - Send the empty SCM type expected by AWX for manual projects on create and update.
 - Reject Job launch verbosity outside 0–5 before sending the request to AWX.
 - Reject negative pagination offsets to avoid returning duplicate rows on the next page.
+
+### CI and release
+- Consolidate lint and DCO jobs into CI, check documentation parity once per
+  matrix and cancel superseded runs for the same pull request.
+- Publish the verified Python distributions to PyPI alongside the GitHub
+  Release assets, OCI image and MCP Registry entry.
 
 ## [1.1.0] - 2026-12-31
 
@@ -348,5 +356,6 @@ Server releases use independent SemVer:
 The README records the AWX API reference version separately. Stable releases
 use `vMAJOR.MINOR.PATCH` tags. The first GitHub and PyPI release is `1.1.0`.
 
-[Unreleased]: https://github.com/lycorp-jp/awx-mcp/compare/v1.1.0...main
+[Unreleased]: https://github.com/lycorp-jp/awx-mcp/compare/v1.2.0...main
+[1.2.0]: https://github.com/lycorp-jp/awx-mcp/releases/tag/v1.2.0
 [1.1.0]: https://github.com/lycorp-jp/awx-mcp/releases/tag/v1.1.0
