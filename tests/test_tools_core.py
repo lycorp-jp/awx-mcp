@@ -20,12 +20,7 @@ from awx_mcp.tools import inventories as inventories_mod
 from awx_mcp.tools import job_templates as jt_mod
 from awx_mcp.tools import projects as projects_mod
 from awx_mcp.tools import workflow_templates as wf_mod
-from tests.conftest import TOOL_ERRORS, fake_client_factory
-
-
-def _paginated(rows):
-    return {"count": len(rows), "next": None, "previous": None, "results": rows}
-
+from tests.conftest import TOOL_ERRORS, fake_client_factory, paginated
 
 # ---------------------------------------------------------------------------
 # job_templates
@@ -36,7 +31,7 @@ def test_list_job_templates_uses_pagination_params(fake_client):
     # offset=5 with page_size=10 lands on page 1, skipping the first 5 rows
     # of that page's results.
     rows = [{"id": i} for i in range(6)]
-    fake_client.request.return_value = _paginated(rows)
+    fake_client.request.return_value = paginated(rows)
     with patch.object(
         jt_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -292,7 +287,7 @@ def test_delete_job_template_survey(fake_client):
 
 
 def test_list_template_credentials(fake_client):
-    fake_client.request.return_value = _paginated([{"id": 1}])
+    fake_client.request.return_value = paginated([{"id": 1}])
     with patch.object(
         jt_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -338,7 +333,7 @@ def test_disassociate_credential_from_template_posts_disassociate_flag(fake_clie
 
 
 def test_list_workflow_templates(fake_client):
-    fake_client.request.return_value = _paginated([{"id": 1}])
+    fake_client.request.return_value = paginated([{"id": 1}])
     with patch.object(
         wf_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -535,7 +530,7 @@ def test_delete_workflow_template_survey(fake_client):
 
 
 def test_list_workflow_template_nodes(fake_client):
-    fake_client.request.return_value = _paginated([{"id": 1}])
+    fake_client.request.return_value = paginated([{"id": 1}])
     with patch.object(
         wf_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -668,7 +663,7 @@ def test_add_workflow_node_always_link(fake_client):
 
 
 def test_list_inventories(fake_client):
-    fake_client.request.return_value = _paginated([{"id": 1}])
+    fake_client.request.return_value = paginated([{"id": 1}])
     with patch.object(
         inventories_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -748,7 +743,7 @@ def test_delete_inventory(fake_client):
 
 
 def test_list_inventory_sources_scoped_to_inventory(fake_client):
-    fake_client.request.return_value = _paginated([])
+    fake_client.request.return_value = paginated([])
     with patch.object(
         inventories_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -761,7 +756,7 @@ def test_list_inventory_sources_scoped_to_inventory(fake_client):
 
 
 def test_list_inventory_sources_global_when_no_inventory_id(fake_client):
-    fake_client.request.return_value = _paginated([])
+    fake_client.request.return_value = paginated([])
     with patch.object(
         inventories_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -878,7 +873,7 @@ def test_delete_inventory_source(fake_client):
 
 
 def test_list_inventory_updates(fake_client):
-    fake_client.request.return_value = _paginated([])
+    fake_client.request.return_value = paginated([])
     with patch.object(
         inventories_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -920,7 +915,7 @@ def test_cancel_inventory_update(fake_client):
 
 
 def test_list_projects(fake_client):
-    fake_client.request.return_value = _paginated([{"id": 1}])
+    fake_client.request.return_value = paginated([{"id": 1}])
     with patch.object(
         projects_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -1052,7 +1047,7 @@ def test_list_project_playbooks(fake_client):
 
 
 def test_list_project_updates(fake_client):
-    fake_client.request.return_value = _paginated([])
+    fake_client.request.return_value = paginated([])
     with patch.object(
         projects_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -1138,7 +1133,7 @@ def test_get_project_update_stdout_txt_goes_through_request_text(fake_client):
 def test_list_jobs_defaults_to_newest_first(fake_client):
     from awx_mcp.tools import jobs as jobs_mod
 
-    fake_client.request.return_value = _paginated([{"id": 1}])
+    fake_client.request.return_value = paginated([{"id": 1}])
     with patch.object(
         jobs_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -1153,7 +1148,7 @@ def test_list_jobs_defaults_to_newest_first(fake_client):
 def test_list_jobs_order_by_override(fake_client):
     from awx_mcp.tools import jobs as jobs_mod
 
-    fake_client.request.return_value = _paginated([{"id": 1}])
+    fake_client.request.return_value = paginated([{"id": 1}])
     with patch.object(
         jobs_mod, "get_ansible_client", new=fake_client_factory(fake_client)
     ):
@@ -1176,7 +1171,7 @@ def test_history_list_tools_default_newest_first(fake_client):
         (projects_mod, lambda: projects_mod.list_project_updates(1)),
     ]
     for mod, call in cases:
-        fake_client.request.return_value = _paginated([{"id": 1}])
+        fake_client.request.return_value = paginated([{"id": 1}])
         with patch.object(
             mod, "get_ansible_client", new=fake_client_factory(fake_client)
         ):

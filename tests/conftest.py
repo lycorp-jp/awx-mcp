@@ -43,6 +43,16 @@ class FakeContext:
         return self._scripted
 
 
+def paginated(rows: list[dict], count: int | None = None) -> dict:
+    """Build one AWX page with an optional server-side total."""
+    return {
+        "count": len(rows) if count is None else count,
+        "next": None,
+        "previous": None,
+        "results": rows,
+    }
+
+
 def fake_client_factory(api_mock: MagicMock):
     """Build a context-manager replacement for ``get_ansible_client``.
 
