@@ -4,6 +4,8 @@
 
 ローカルクライアントには stdio、新しいリモートデプロイには Streamable HTTP を推奨します。SSE は既存クライアント向けの legacy 互換 transport として維持します（`--serve --sse`、`/sse`）。
 
+以下の例では PyPI のリリース版を使用します。未リリースの機能を試すには、README の Git からの起動方法を参照してください。ポートを指定する場合は、`https://awx.example.com:8443/` のようにスキームを含めてください。
+
 ## デプロイモード
 
 ローカル stdio は個人 API トークン、またはユーザー名/パスワードをサポートします。中央サーバーは呼び出し元ごとに個人トークンを受け取り、プロキシも個人トークンのみ転送します。
@@ -17,7 +19,7 @@
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp", "awx-mcp"],
+      "args": ["awx-mcp"],
       "env": {
         "ANSIBLE_BASE_URL": "https://awx.example.com/",
         "ANSIBLE_TOKEN": "your_api_token"
@@ -39,7 +41,7 @@ export AWX_MCP_USAGE_LOG_FILE=/var/log/awx-mcp/usage.jsonl   # ユーザーご�
 export AWX_MCP_TLS_ENABLE=true
 export AWX_MCP_TLS_CERT=/etc/awx-mcp/cert.pem
 export AWX_MCP_TLS_KEY=/etc/awx-mcp/key.pem
-uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp --serve --host 127.0.0.1 --port 8443        # sse トランスポートを使う場合は --sse を追加
+uvx awx-mcp --serve --host 127.0.0.1 --port 8443        # sse トランスポートを使う場合は --sse を追加
 ```
 
 上記のコマンドは `127.0.0.1` に bind し、同じホストからの接続のみを受け付けます。リモートユーザーが接続する場合は、同じホストに TLS reverse proxy を配置し、各呼び出し元の `Authorization` ヘッダーを変更せずに転送してください。
@@ -55,8 +57,7 @@ uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp --serve --host 127.0
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp",
-               "awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
+      "args": ["awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
       "env": { "ANSIBLE_TOKEN": "your_api_token" }
     }
   }
@@ -78,8 +79,7 @@ uvx --from git+https://github.com/lycorp-jp/awx-mcp awx-mcp --serve --host 127.0
   "mcpServers": {
     "awx": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/lycorp-jp/awx-mcp",
-               "awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
+      "args": ["awx-mcp", "--remote", "https://awx-mcp.example.com:8443/mcp"],
       "env": { "ANSIBLE_TOKEN": "your_api_token" }
     }
   }

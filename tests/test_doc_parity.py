@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Parity must reject missing/ghost env symbols and stale generated tools."""
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,12 @@ from awx_mcp.settings import ENV_VARS
 from scripts.gen_tool_docs import READMES, generate
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_environment_example_covers_public_settings():
+    example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    documented = set(re.findall(r"^#?[ \t]*(\w+)=", example, re.MULTILINE))
+    assert {spec.name for spec in ENV_VARS if not spec.internal} <= documented
 
 
 def run_parity(root):
