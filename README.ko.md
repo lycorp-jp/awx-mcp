@@ -15,7 +15,7 @@ MCP 클라이언트에서 AWX를 사용하세요. 로컬 stdio 서버와 공유 
 
 ## 빠른 시작
 
-명령을 실행할 호스트에 [uv](https://docs.astral.sh/uv/)를 설치하세요.
+빠른 시작 명령에는 [uv](https://docs.astral.sh/uv/)가 필요합니다. pip 사용 방법은 [설치 안내](#pip)를 참고하세요.
 
 ### For Admin (awx-mcp server)
 
@@ -60,7 +60,7 @@ ANSIBLE_BASE_URL=https://awx.example.com/ \
 
 ### For Admin (awx-mcp server)
 
-위 명령은 [PyPI](https://pypi.org/project/awx-mcp/)에서 지정 버전을 설치합니다. 패키지가 게시되기 전에 공식 Git 저장소로 실행하려면 아래 명령에 동일한 실행 옵션을 붙이세요.
+빠른 시작 명령은 [PyPI](https://pypi.org/project/awx-mcp/)에서 설치합니다. 공식 Git 저장소로 실행하려면 아래 명령에 동일한 실행 옵션을 붙이세요.
 
 ```bash
 uvx --from 'git+https://github.com/lycorp-jp/awx-mcp@main' awx-mcp
@@ -68,9 +68,24 @@ uvx --from 'git+https://github.com/lycorp-jp/awx-mcp@main' awx-mcp
 
 직접 HTTP 연결, replica, 서버 운영은 [배포 가이드](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/deployment.ko.md)를 참고하세요. 로컬 이미지는 `docker build -t awx-mcp:local .`로 만들 수 있습니다.
 
+#### pip
+
+서버나 클라이언트 호스트의 가상환경에 [PyPI](https://pypi.org/project/awx-mcp/)에서 `awx-mcp==1.1.0`을 설치하세요.
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install awx-mcp==1.1.0
+awx-mcp --version
+```
+
+가상환경을 활성화한 뒤 `ANSIBLE_BASE_URL`을 설정하고 `awx-mcp --serve --preset normal`을 실행하세요. Windows에서는 `py -3 -m venv .venv`로 가상환경을 만들고 `.\.venv\Scripts\python.exe -m pip install awx-mcp==1.1.0`으로 설치합니다.
+
 ### For User (awx-mcp Client)
 
 아래 예시는 공유 서버에 읽기 전용으로 연결합니다. 로컬 stdio를 쓰려면 `ANSIBLE_BASE_URL`을 설정하고 `--remote <URL>`을 `--stdio --preset normal`로 바꾸세요.
+
+[pip로 설치했다면](#pip) 클라이언트 설정의 `uvx --from awx-mcp==1.1.0 awx-mcp`를 실행 파일의 절대 경로로 바꾸세요. macOS와 Linux에서는 `.venv/bin/awx-mcp`, Windows에서는 `.venv\Scripts\awx-mcp.exe`가 해당 파일입니다. `--remote <URL> --read-only`와 `ANSIBLE_TOKEN` 설정을 함께 사용합니다.
 
 <a name="codex"></a>
 

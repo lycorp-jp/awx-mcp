@@ -15,7 +15,7 @@ Use AWX from an MCP client through a local stdio server or a shared Streamable H
 
 ## Quick Start
 
-Install [uv](https://docs.astral.sh/uv/) on the host running each command.
+The Quick Start commands use [uv](https://docs.astral.sh/uv/). To install with pip, see [Installation](#pip).
 
 ### For Admin (awx-mcp server)
 
@@ -60,7 +60,7 @@ Start your client and ask it to list recent failed AWX jobs.
 
 ### For Admin (awx-mcp server)
 
-The commands above install the versioned package through [PyPI](https://pypi.org/project/awx-mcp/). To run from the project's Git repository before a package is published, substitute this launcher and append the same mode flags.
+The Quick Start commands install from [PyPI](https://pypi.org/project/awx-mcp/). To run from the project's Git repository, use this launcher with the same mode flags.
 
 ```bash
 uvx --from 'git+https://github.com/lycorp-jp/awx-mcp@main' awx-mcp
@@ -68,9 +68,24 @@ uvx --from 'git+https://github.com/lycorp-jp/awx-mcp@main' awx-mcp
 
 See the [deployment guide](https://github.com/lycorp-jp/awx-mcp/blob/main/docs/deployment.md) for direct HTTP clients, replicas, and server operation. You can also build a local image with `docker build -t awx-mcp:local .`.
 
+#### pip
+
+Install `awx-mcp==1.1.0` from [PyPI](https://pypi.org/project/awx-mcp/) in a virtual environment on the server or client host.
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install awx-mcp==1.1.0
+awx-mcp --version
+```
+
+With the environment active, set `ANSIBLE_BASE_URL` and run `awx-mcp --serve --preset normal`. On Windows, create the environment with `py -3 -m venv .venv` and use `.\.venv\Scripts\python.exe -m pip install awx-mcp==1.1.0`.
+
 ### For User (awx-mcp Client)
 
 The examples use the shared server in read-only mode. For local stdio, set `ANSIBLE_BASE_URL` and replace `--remote <URL>` with `--stdio --preset normal`.
+
+With a [pip installation](#pip), replace the `uvx --from awx-mcp==1.1.0 awx-mcp` launcher in the client configuration with the absolute path to the installed executable. It is `.venv/bin/awx-mcp` on macOS and Linux, or `.venv\Scripts\awx-mcp.exe` on Windows. Keep `--remote <URL> --read-only` and the client’s `ANSIBLE_TOKEN` setting.
 
 <a name="codex"></a>
 
