@@ -104,6 +104,118 @@ For the sse transport (`awx-mcp --serve --sse`), use `"type": "sse"` and the `/s
 
 > **Security (IMPORTANT):** In `--serve` mode each request is authenticated by the caller's own AWX token, and AWX RBAC applies per user. Because that token travels in a request header, protect the transport: enable in-process TLS (`AWX_MCP_TLS_ENABLE`) or front the server with an authenticating TLS reverse proxy, and restrict port access with a firewall. The server binds to `127.0.0.1` by default and logs a warning on a non-local bind without TLS.
 
+## Multiple AWX environments
+
+Give each central server a separate name in the MCP client configuration. The following example uses Claude Code’s `.mcp.json`. Set `AWX_STAGING_TOKEN` and `AWX_PRODUCTION_TOKEN` in the client's environment before it starts. Each endpoint connects to its own AWX instance.
+
+```json
+{
+  "mcpServers": {
+    "awx-staging": {
+      "command": "uvx",
+      "args": ["awx-mcp", "--remote", "https://mcp-staging.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${AWX_STAGING_TOKEN}"}
+    },
+    "awx-production": {
+      "command": "uvx",
+      "args": ["awx-mcp", "--remote", "https://mcp-production.example.com/mcp", "--read-only"],
+      "env": {"ANSIBLE_TOKEN": "${AWX_PRODUCTION_TOKEN}"}
+    }
+  }
+}
+```
+
+## Central deployment examples
+
+These examples keep the listener behind a TLS reverse proxy that forwards `/mcp` and preserves each caller’s `Authorization` header. Protect and restrict the proxy-to-server path as well. Use the appropriate CA bundle for private certificates.
+
+### Docker Compose
+
+Save this as `compose.yaml` at the source root and run `docker compose up -d --build`. A reverse proxy on the same host can reach port 8000 over loopback.
+
+```yaml
+services:
+  awx-mcp:
+    build: .
+    environment:
+      ANSIBLE_BASE_URL: https://awx.example.com/
+      AWX_MCP_READ_ONLY: "true"
+    ports:
+      - "127.0.0.1:8000:8000"
+```
+
+### Kubernetes
+
+Build the repository’s `Dockerfile` and push the image to a registry accessible to your cluster. Replace the image and AWX URL before applying the manifest. Expose the ClusterIP Service only to the trusted TLS proxy. The TCP readiness probe checks the listener. Run the connection check separately from a client to verify AWX access.
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: awx-mcp
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: awx-mcp
+  template:
+    metadata:
+      labels:
+        app: awx-mcp
+    spec:
+      containers:
+        - name: awx-mcp
+          image: registry.example.com/awx-mcp:your-version
+          env:
+            - name: ANSIBLE_BASE_URL
+              value: https://awx.example.com/
+            - name: AWX_MCP_READ_ONLY
+              value: "true"
+            - name: AWX_MCP_STATELESS_HTTP
+              value: "true"
+          ports:
+            - name: mcp
+              containerPort: 8000
+          readinessProbe:
+            tcpSocket:
+              port: mcp
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: awx-mcp
+spec:
+  type: ClusterIP
+  selector:
+    app: awx-mcp
+  ports:
+    - name: mcp
+      port: 8000
+      targetPort: mcp
+```
+
+### systemd
+
+Install `awx-mcp` in a virtual environment at `/opt/awx-mcp`, and save the unit as `/etc/systemd/system/awx-mcp.service`. Update the AWX URL, reload systemd and enable the unit with `sudo systemctl enable --now awx-mcp.service`. Point the local TLS proxy at port 8000.
+
+```ini
+[Unit]
+Description=AWX MCP server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+Environment=ANSIBLE_BASE_URL=https://awx.example.com/
+Environment=AWX_MCP_READ_ONLY=true
+ExecStart=/opt/awx-mcp/bin/awx-mcp --serve --host 127.0.0.1 --port 8000
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
 ## AWX role presets
 
 Select `--preset normal`, `--preset auditor`, or `--preset administrator` on the

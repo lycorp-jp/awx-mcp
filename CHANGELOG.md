@@ -13,6 +13,8 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
   compact list results, failed-event filtering, and bounded stdout with opt-in Event recovery.
 - Document running and installing the shared server and client proxy from PyPI
   with uvx, uv tool install, and pip.
+- Add a connection diagnostic CLI and document multi-environment setup, deployment,
+  and read-only Job triage.
 
 ### Added
 - Add optional polling for project update completion and a server-side Job Template
