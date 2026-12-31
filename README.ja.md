@@ -205,29 +205,29 @@ agy mcp add awx -- uvx --from awx-mcp==1.1.0 awx-mcp \
 
 環境変数は値を使用するプロセスに設定します。AWX の **User Profile** > **Tokens** > **Add** で個人トークンを発行します。参照には Read スコープを、書き込みには Write スコープと対象の AWX 権限を使用します。
 
-| 設定 | Required | Optional | 説明 |
-|------|----------|----------|------|
-| `ANSIBLE_BASE_URL` | ローカル、中央サーバー | | AWX のベース URL。<br>例 `https://awx.example.com/`。 |
-| `ANSIBLE_TOKEN` | プロキシ | ローカル認証 | 個人の AWX API トークン。<br>Read または Write スコープ。 |
-| `ANSIBLE_USERNAME` | ローカルのパスワード認証時 | | AWX ユーザー名。<br>`ANSIBLE_PASSWORD` と組み合わせます。 |
-| `ANSIBLE_PASSWORD` | ローカルのパスワード認証時 | | AWX パスワード。<br>`ANSIBLE_USERNAME` と組み合わせます。 |
-| `AWX_MCP_REMOTE_URL` | `--remote` を省略したプロキシ | | プロキシの接続先となる中央 MCP エンドポイント。<br>例 `https://awx-mcp.example.com/mcp`。 |
-| `AWX_MCP_PRESET` | | 任意 | ツールプリセットを選択します。<br>`normal`、`auditor`、`administrator`、`custom`。 |
-| `AWX_MCP_ACCESS` | | 任意 | 選択したプリセットのアクセスモード。<br>`read` が既定、または `write`。`auditor` は読み取り専用。 |
-| `AWX_MCP_TOOLS` | `--tools` を省略した `custom` | | normal カタログ内の個別ツールを選択します。<br>名前をカンマ区切りで指定します。 |
-| `AWX_MCP_TOOLSETS` | | ローカル、中央サーバー | サーバーに登録するモジュールを絞ります。<br>既定は `all`。モジュール名をカンマ区切りで指定できます。 |
-| `AWX_MCP_READ_ONLY` | | 任意 | サーバーの書き込みツールを除外するか、プロキシセッションを絞ります。<br>`true` または `false`。読み取りプリセットを選ばない場合は `false` が既定。 |
-| `AWX_MCP_HOST` | | 中央サーバー | 共有サーバーの待受アドレス。<br>既定は `127.0.0.1`。 |
-| `AWX_MCP_PORT` | | 中央サーバー | 共有サーバーの待受ポート。<br>既定は `8000`。 |
-| `AWX_MCP_STATELESS_HTTP` | | 中央サーバー | レプリカ用のステートレス Streamable HTTP。<br>`true` または `false`。既定は `false`。 |
-| `AWX_HTTP_TIMEOUT_READ` | | ローカル、中央サーバー | AWX 応答の読み取りタイムアウト（秒）。<br>既定は `90`。 |
-| `ANSIBLE_LOG_LEVEL` | | 任意 | 診断ログのレベル。<br>`DEBUG`、`INFO`（既定）、`WARNING`、`ERROR`、`CRITICAL`。 |
-| `AWX_MCP_USAGE_LOG_FILE` | | 任意 | ツール利用記録を JSONL ファイルにも出力します。<br>書き込み可能なファイルパス。 |
-| `AWX_MCP_USAGE_USER` | | プロキシ | プロキシのローカル利用記録に付けるラベル。<br>任意の文字列。 |
-| `AWX_MCP_ACCESS_LOG_FILE` | | 中央サーバー | HTTP アクセスログを JSONL ファイルにも出力します。<br>書き込み可能なファイルパス。 |
-| `AWX_MCP_SERVER_LOG_FILE` | | 任意 | 診断ログをファイルにも出力します。<br>書き込み可能なファイルパス。 |
-| `AWX_MCP_SERVER_LOG_FORMAT` | | 任意 | 診断ログファイルの形式。<br>`plain` が既定、または `json`。 |
-| `AWX_MCP_LOG_BACKUP_COUNT` | | 任意 | 日次ローテーションしたログの保持数。<br>既定は `7`。0 以上の整数。 |
+| Settings | Description | Example |
+|----------|-------------|---------|
+| `ANSIBLE_BASE_URL` (required) | ローカルサーバーと中央サーバーが使用する AWX のベース URL です。 | `https://awx.example.com/`<ul><li><code>https://awx.example.com/</code> は HTTPS URL。</li><li><code>http://127.0.0.1:8052/</code> はローカル HTTP インスタンス。</li><li><code>awx.example.com</code> のようにホスト名だけを指定すると HTTPS URL になります。</li></ul> |
+| `ANSIBLE_TOKEN` (required for proxy) | プロキシまたはローカル認証に使用する個人の AWX API トークンです。 | `your-awx-token`<ul><li>参照用の Read スコープ。</li><li>AWX 権限で許可された書き込み用の Write スコープ。</li></ul> |
+| `ANSIBLE_USERNAME` (required for local password auth) | ローカルのパスワード認証に使用する AWX ユーザー名です。 | `awx-operator`<ul><li><code>ANSIBLE_PASSWORD</code> と組み合わせる AWX アカウント名。</li></ul> |
+| `ANSIBLE_PASSWORD` (required for local password auth) | ローカル認証に使用する AWX アカウントのパスワードです。 | `your-awx-password`<ul><li><code>ANSIBLE_USERNAME</code> で指定したアカウントのパスワード。</li></ul> |
+| `AWX_MCP_REMOTE_URL` (required for proxy if `--remote` is omitted) | プロキシが接続する中央サーバーの Streamable HTTP エンドポイントです。 | `https://awx-mcp.example.com/mcp`<ul><li><code>https://awx-mcp.example.com/mcp</code> は共有サーバー。</li><li><code>http://127.0.0.1:8000/mcp</code> はローカルサーバー。</li></ul> |
+| `AWX_MCP_PRESET` (optional) | AWX のロールやカスタムのツールプリセットを選びます。 | `normal`<ul><li><code>normal</code> は日常の運用。</li><li><code>auditor</code> はシステム全体の読み取り監査。</li><li><code>administrator</code> はシステム管理。</li><li><code>custom</code> はツールの個別選択。</li></ul> |
+| `AWX_MCP_ACCESS` (optional) | 選択したプリセットのアクセスモードを指定します。 | `read`<ul><li><code>read</code> は既定値で、<code>auditor</code> が使用できるモードです。</li><li><code>write</code> は <code>normal</code>、<code>custom</code>、<code>administrator</code> の許可された書き込みも含めます。</li></ul> |
+| `AWX_MCP_TOOLS` (required for `custom` if `--tools` is omitted) | カスタムプリセットで使用するツール名をカンマ区切りで指定します。 | `list_jobs,get_job,get_job_events,get_job_stdout`<details><summary>選択できるツール</summary><ul><li><strong>読み取り</strong> <ul><li><code>groups</code>: <code>get_group</code>, <code>list_groups</code></li><li><code>hosts</code>: <code>get_host</code>, <code>list_hosts</code></li><li><code>inventories</code>: <code>get_inventory</code>, <code>list_inventories</code></li><li><code>job_templates</code>: <code>get_job_template</code>, <code>get_job_template_survey</code>, <code>list_job_templates</code></li><li><code>jobs</code>: <code>get_job</code>, <code>get_job_events</code>, <code>get_job_host_summaries</code>, <code>get_job_stdout</code>, <code>list_jobs</code></li><li><code>projects</code>: <code>get_project</code>, <code>list_project_playbooks</code>, <code>list_projects</code></li><li><code>schedules</code>: <code>get_schedule</code>, <code>list_schedules</code></li><li><code>system</code>: <code>get_ansible_version</code></li><li><code>workflow_jobs</code>: <code>get_workflow_approval</code>, <code>get_workflow_job</code>, <code>list_workflow_approvals</code>, <code>list_workflow_job_nodes</code>, <code>list_workflow_jobs</code></li><li><code>workflow_templates</code>: <code>get_workflow_template</code>, <code>get_workflow_template_node</code>, <code>get_workflow_template_survey</code>, <code>list_workflow_template_nodes</code>, <code>list_workflow_templates</code></li></ul></li><li><strong>書き込み</strong> <ul><li><code>job_templates</code>: <code>launch_job</code></li><li><code>jobs</code>: <code>cancel_job</code>, <code>relaunch_job</code></li><li><code>workflow_jobs</code>: <code>cancel_workflow_job</code>, <code>relaunch_workflow_job</code></li><li><code>workflow_templates</code>: <code>launch_workflow</code></li></ul></li></ul></details> |
+| `AWX_MCP_TOOLSETS` (optional) | ローカルサーバーや中央サーバーに登録するモジュールを絞ります。 | `jobs,job_templates`<details><summary>選択できるモジュール</summary><ul><li><code>all</code> (既定値)</li><li><code>ad_hoc</code></li><li><code>credentials</code></li><li><code>execution_environments</code></li><li><code>groups</code></li><li><code>hosts</code></li><li><code>instances</code></li><li><code>inventories</code></li><li><code>job_templates</code></li><li><code>jobs</code></li><li><code>labels</code></li><li><code>notifications</code></li><li><code>organizations</code></li><li><code>projects</code></li><li><code>rbac</code></li><li><code>schedules</code></li><li><code>system</code></li><li><code>teams</code></li><li><code>users</code></li><li><code>workflow_jobs</code></li><li><code>workflow_templates</code></li></ul></details> |
+| `AWX_MCP_READ_ONLY` (optional) | サーバーの書き込みツールを除外するか、プロキシセッションを読み取り専用にします。 | `true`<ul><li><code>true</code>, <code>1</code>, <code>yes</code>, <code>on</code> は読み取り専用を有効にします。</li><li><code>false</code>, <code>0</code>, <code>no</code>, <code>off</code> または空文字列は、選択したプリセットとサーバー側の権限に従います。既定値は <code>false</code> です。</li></ul> |
+| `AWX_MCP_HOST` (optional) | 中央サーバーの待受アドレスです。 | `127.0.0.1`<ul><li><code>127.0.0.1</code> は既定の IPv4 ループバックアドレス。</li><li><code>::1</code> は IPv6 ループバックアドレス。</li><li>サーバーが待ち受け可能な IP アドレスまたはホスト名。</li></ul> |
+| `AWX_MCP_PORT` (optional) | 中央サーバーの待受ポートです。 | `8000`<ul><li><code>8000</code> が既定値。</li><li><code>1</code> から <code>65535</code> までの整数。例は <code>8443</code>。</li></ul> |
+| `AWX_MCP_STATELESS_HTTP` (optional) | 中央サーバーでステートレスな Streamable HTTP を有効にします。 | `false`<ul><li><code>true</code>, <code>1</code>, <code>yes</code>, <code>on</code> はステートレス HTTP。</li><li><code>false</code>, <code>0</code>, <code>no</code>, <code>off</code> または空文字列はステートフル HTTP。既定値は <code>false</code> です。</li></ul> |
+| `AWX_HTTP_TIMEOUT_READ` (optional) | AWX の HTTP 応答を読み取るタイムアウトを秒で指定します。 | `90`<ul><li><code>90</code> 秒が既定値。</li><li><code>30</code> や <code>120</code> などの正の整数。</li></ul> |
+| `ANSIBLE_LOG_LEVEL` (optional) | 診断ログのレベルを指定します。 | `INFO`<ul><li><code>NOTSET</code></li><li><code>DEBUG</code></li><li><code>INFO</code>（既定値）</li><li><code>WARNING</code> または <code>WARN</code></li><li><code>ERROR</code></li><li><code>CRITICAL</code> または <code>FATAL</code></li></ul> |
+| `AWX_MCP_USAGE_LOG_FILE` (optional) | ツール利用記録を JSONL ファイルにも出力します。 | `/var/log/awx-mcp/usage.jsonl`<ul><li>書き込み可能な絶対パス、または <code>./usage.jsonl</code> のような相対パス。</li></ul> |
+| `AWX_MCP_USAGE_USER` (optional) | プロキシのローカルツール利用記録にラベルを付けます。 | `operator`<ul><li><code>on-call</code> などの文字列。既定値は <code>local</code> です。</li></ul> |
+| `AWX_MCP_ACCESS_LOG_FILE` (optional) | 中央サーバーの HTTP アクセスログを JSONL ファイルにも出力します。 | `/var/log/awx-mcp/access.jsonl`<ul><li>書き込み可能な絶対パス、または <code>./access.jsonl</code> のような相対パス。</li></ul> |
+| `AWX_MCP_SERVER_LOG_FILE` (optional) | 診断ログをファイルにも出力します。 | `/var/log/awx-mcp/server.log`<ul><li>書き込み可能な絶対パス、または <code>./server.log</code> のような相対パス。</li></ul> |
+| `AWX_MCP_SERVER_LOG_FORMAT` (optional) | 診断ログファイルの形式を指定します。 | `json`<ul><li><code>plain</code> は既定のテキスト形式。</li><li><code>json</code> は構造化ログ形式。</li></ul> |
+| `AWX_MCP_LOG_BACKUP_COUNT` (optional) | 日次ローテーションしたログファイルの保持数を指定します。 | `7`<ul><li><code>7</code> が既定値。</li><li><code>0</code> はローテーション済みの全ファイルを保持します。</li><li><code>14</code> などの正の整数は保持するファイル数です。</li></ul> |
 
 ## TLS
 

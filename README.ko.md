@@ -205,29 +205,29 @@ agy mcp add awx -- uvx --from awx-mcp==1.1.0 awx-mcp \
 
 환경변수는 해당 값을 사용하는 프로세스에 설정합니다. AWX의 **User Profile** > **Tokens** > **Add**에서 개인 토큰을 발급하세요. 조회에는 Read scope를, 쓰기 작업에는 Write scope와 해당 AWX 권한을 사용합니다.
 
-| 설정 | Required | Optional | 설명 |
-|------|----------|----------|------|
-| `ANSIBLE_BASE_URL` | 로컬, 중앙 서버 | | AWX 기본 URL.<br>예 `https://awx.example.com/`. |
-| `ANSIBLE_TOKEN` | 프록시 | 로컬 인증 | 개인 AWX API 토큰.<br>Read 또는 Write scope. |
-| `ANSIBLE_USERNAME` | 로컬 비밀번호 인증 시 | | AWX 사용자 이름.<br>`ANSIBLE_PASSWORD`와 함께 설정. |
-| `ANSIBLE_PASSWORD` | 로컬 비밀번호 인증 시 | | AWX 비밀번호.<br>`ANSIBLE_USERNAME`과 함께 설정. |
-| `AWX_MCP_REMOTE_URL` | `--remote`를 생략한 프록시 | | 프록시가 연결할 중앙 MCP endpoint.<br>예 `https://awx-mcp.example.com/mcp`. |
-| `AWX_MCP_PRESET` | | 사용 가능 | 도구 프리셋 선택.<br>`normal`, `auditor`, `administrator`, `custom`. |
-| `AWX_MCP_ACCESS` | | 사용 가능 | 선택한 프리셋의 접근 모드.<br>기본 `read` 또는 `write`. `auditor`는 읽기 전용. |
-| `AWX_MCP_TOOLS` | `--tools`를 생략한 `custom` | | normal 카탈로그의 개별 도구 선택.<br>쉼표로 구분한 이름. |
-| `AWX_MCP_TOOLSETS` | | 로컬, 중앙 서버 | 서버에 등록할 모듈 범위.<br>기본 `all` 또는 쉼표로 구분한 모듈 이름. |
-| `AWX_MCP_READ_ONLY` | | 사용 가능 | 서버의 쓰기 도구를 제거하거나 프록시 세션을 좁힘.<br>`true` 또는 `false`. 읽기 프리셋을 선택하지 않으면 기본 `false`. |
-| `AWX_MCP_HOST` | | 중앙 서버 | 서버 수신 주소.<br>기본 `127.0.0.1`. |
-| `AWX_MCP_PORT` | | 중앙 서버 | 서버 수신 포트.<br>기본 `8000`. |
-| `AWX_MCP_STATELESS_HTTP` | | 중앙 서버 | Replica용 무상태 Streamable HTTP 설정.<br>`true` 또는 `false`. 기본 `false`. |
-| `AWX_HTTP_TIMEOUT_READ` | | 로컬, 중앙 서버 | AWX 응답을 읽는 제한 시간(초).<br>기본 `90`. |
-| `ANSIBLE_LOG_LEVEL` | | 사용 가능 | 진단 로그 수준.<br>`DEBUG`, `INFO`(기본), `WARNING`, `ERROR`, `CRITICAL`. |
-| `AWX_MCP_USAGE_LOG_FILE` | | 사용 가능 | 도구 사용 기록을 JSONL 파일에 추가로 저장.<br>쓰기 가능한 파일 경로. |
-| `AWX_MCP_USAGE_USER` | | 프록시 | 프록시의 로컬 사용 기록에 표시할 이름.<br>선택 문자열. |
-| `AWX_MCP_ACCESS_LOG_FILE` | | 중앙 서버 | HTTP access log를 JSONL 파일에 추가로 저장.<br>쓰기 가능한 파일 경로. |
-| `AWX_MCP_SERVER_LOG_FILE` | | 사용 가능 | 진단 로그를 파일에 추가로 저장.<br>쓰기 가능한 파일 경로. |
-| `AWX_MCP_SERVER_LOG_FORMAT` | | 사용 가능 | 진단 로그 파일 형식.<br>기본 `plain` 또는 `json`. |
-| `AWX_MCP_LOG_BACKUP_COUNT` | | 사용 가능 | 일 단위로 순환한 로그의 보관 개수.<br>기본 `7`, 0 이상의 정수. |
+| Settings | Description | Example |
+|----------|-------------|---------|
+| `ANSIBLE_BASE_URL` (required) | 로컬 서버와 중앙 서버에서 사용하는 AWX 기본 URL입니다. | `https://awx.example.com/`<ul><li><code>https://awx.example.com/</code> HTTPS URL.</li><li><code>http://127.0.0.1:8052/</code> 로컬 HTTP 인스턴스.</li><li><code>awx.example.com</code>처럼 호스트 이름만 지정하면 HTTPS URL로 처리합니다.</li></ul> |
+| `ANSIBLE_TOKEN` (required for proxy) | 프록시 또는 로컬 인증에 사용하는 개인 AWX API 토큰입니다. | `your-awx-token`<ul><li>조회용 Read scope.</li><li>AWX 권한이 허용한 쓰기 작업용 Write scope.</li></ul> |
+| `ANSIBLE_USERNAME` (required for local password auth) | 로컬 비밀번호 인증에 사용하는 AWX 사용자 이름입니다. | `awx-operator`<ul><li><code>ANSIBLE_PASSWORD</code>와 함께 설정하는 AWX 계정 이름.</li></ul> |
+| `ANSIBLE_PASSWORD` (required for local password auth) | 로컬 인증에 사용하는 AWX 계정 비밀번호입니다. | `your-awx-password`<ul><li><code>ANSIBLE_USERNAME</code>에 지정한 계정의 비밀번호.</li></ul> |
+| `AWX_MCP_REMOTE_URL` (required for proxy if `--remote` is omitted) | 프록시가 연결하는 중앙 서버의 Streamable HTTP endpoint입니다. | `https://awx-mcp.example.com/mcp`<ul><li><code>https://awx-mcp.example.com/mcp</code> 공유 서버.</li><li><code>http://127.0.0.1:8000/mcp</code> 로컬 서버.</li></ul> |
+| `AWX_MCP_PRESET` (optional) | AWX 역할에 맞는 도구 프리셋이나 custom 카탈로그를 선택합니다. | `normal`<ul><li><code>normal</code> 일반 사용자 업무.</li><li><code>auditor</code> 시스템 전체 감사 조회.</li><li><code>administrator</code> 시스템 관리.</li><li><code>custom</code> 개별 도구 선택.</li></ul> |
+| `AWX_MCP_ACCESS` (optional) | 선택한 프리셋의 접근 모드를 지정합니다. | `read`<ul><li><code>read</code> 프리셋 기본값이며 <code>auditor</code>는 이 모드만 사용합니다.</li><li><code>write</code>는 <code>normal</code>, <code>custom</code>, <code>administrator</code>에서 허용된 쓰기 도구를 포함합니다.</li></ul> |
+| `AWX_MCP_TOOLS` (required for `custom` if `--tools` is omitted) | custom 프리셋에 사용할 도구 이름을 쉼표로 구분해 지정합니다. | `list_jobs,get_job,get_job_events,get_job_stdout`<details><summary>선택할 수 있는 도구</summary><ul><li><strong>읽기</strong> <ul><li><code>groups</code>: <code>get_group</code>, <code>list_groups</code></li><li><code>hosts</code>: <code>get_host</code>, <code>list_hosts</code></li><li><code>inventories</code>: <code>get_inventory</code>, <code>list_inventories</code></li><li><code>job_templates</code>: <code>get_job_template</code>, <code>get_job_template_survey</code>, <code>list_job_templates</code></li><li><code>jobs</code>: <code>get_job</code>, <code>get_job_events</code>, <code>get_job_host_summaries</code>, <code>get_job_stdout</code>, <code>list_jobs</code></li><li><code>projects</code>: <code>get_project</code>, <code>list_project_playbooks</code>, <code>list_projects</code></li><li><code>schedules</code>: <code>get_schedule</code>, <code>list_schedules</code></li><li><code>system</code>: <code>get_ansible_version</code></li><li><code>workflow_jobs</code>: <code>get_workflow_approval</code>, <code>get_workflow_job</code>, <code>list_workflow_approvals</code>, <code>list_workflow_job_nodes</code>, <code>list_workflow_jobs</code></li><li><code>workflow_templates</code>: <code>get_workflow_template</code>, <code>get_workflow_template_node</code>, <code>get_workflow_template_survey</code>, <code>list_workflow_template_nodes</code>, <code>list_workflow_templates</code></li></ul></li><li><strong>쓰기</strong> <ul><li><code>job_templates</code>: <code>launch_job</code></li><li><code>jobs</code>: <code>cancel_job</code>, <code>relaunch_job</code></li><li><code>workflow_jobs</code>: <code>cancel_workflow_job</code>, <code>relaunch_workflow_job</code></li><li><code>workflow_templates</code>: <code>launch_workflow</code></li></ul></li></ul></details> |
+| `AWX_MCP_TOOLSETS` (optional) | 로컬 서버나 중앙 서버에 등록할 모듈 범위를 제한합니다. | `jobs,job_templates`<details><summary>선택할 수 있는 모듈</summary><ul><li><code>all</code> (기본값)</li><li><code>ad_hoc</code></li><li><code>credentials</code></li><li><code>execution_environments</code></li><li><code>groups</code></li><li><code>hosts</code></li><li><code>instances</code></li><li><code>inventories</code></li><li><code>job_templates</code></li><li><code>jobs</code></li><li><code>labels</code></li><li><code>notifications</code></li><li><code>organizations</code></li><li><code>projects</code></li><li><code>rbac</code></li><li><code>schedules</code></li><li><code>system</code></li><li><code>teams</code></li><li><code>users</code></li><li><code>workflow_jobs</code></li><li><code>workflow_templates</code></li></ul></details> |
+| `AWX_MCP_READ_ONLY` (optional) | 서버의 쓰기 도구를 제거하거나 호출자의 프록시 세션을 읽기 전용으로 제한합니다. | `true`<ul><li><code>true</code>, <code>1</code>, <code>yes</code>, <code>on</code> 읽기 전용을 활성화합니다.</li><li><code>false</code>, <code>0</code>, <code>no</code>, <code>off</code> 또는 빈 값은 선택한 프리셋과 서버 권한을 따릅니다. 기본값은 <code>false</code>입니다.</li></ul> |
+| `AWX_MCP_HOST` (optional) | 중앙 서버의 수신 주소입니다. | `127.0.0.1`<ul><li><code>127.0.0.1</code> 기본 IPv4 loopback 주소.</li><li><code>::1</code> IPv6 loopback 주소.</li><li>서버에서 수신할 수 있는 IP 주소 또는 호스트 이름.</li></ul> |
+| `AWX_MCP_PORT` (optional) | 중앙 서버의 수신 포트입니다. | `8000`<ul><li><code>8000</code> 기본값.</li><li><code>1</code>~<code>65535</code> 사이의 정수. 예를 들어 <code>8443</code>.</li></ul> |
+| `AWX_MCP_STATELESS_HTTP` (optional) | 중앙 서버에서 무상태 Streamable HTTP를 사용하도록 설정합니다. | `false`<ul><li><code>true</code>, <code>1</code>, <code>yes</code>, <code>on</code> 무상태 HTTP를 사용합니다.</li><li><code>false</code>, <code>0</code>, <code>no</code>, <code>off</code> 또는 빈 값은 상태 유지 HTTP를 사용합니다. 기본값은 <code>false</code>입니다.</li></ul> |
+| `AWX_HTTP_TIMEOUT_READ` (optional) | AWX HTTP 응답의 읽기 제한 시간(초)입니다. | `90`<ul><li><code>90</code>초가 기본값입니다.</li><li><code>30</code>이나 <code>120</code> 같은 양의 정수.</li></ul> |
+| `ANSIBLE_LOG_LEVEL` (optional) | 진단 로그 수준을 지정합니다. | `INFO`<ul><li><code>NOTSET</code></li><li><code>DEBUG</code></li><li><code>INFO</code> (기본값)</li><li><code>WARNING</code> 또는 <code>WARN</code></li><li><code>ERROR</code></li><li><code>CRITICAL</code> 또는 <code>FATAL</code></li></ul> |
+| `AWX_MCP_USAGE_LOG_FILE` (optional) | 도구 사용 기록을 JSONL 파일에도 저장합니다. | `/var/log/awx-mcp/usage.jsonl`<ul><li>쓰기 가능한 절대 경로 또는 <code>./usage.jsonl</code> 같은 상대 경로.</li></ul> |
+| `AWX_MCP_USAGE_USER` (optional) | 프록시가 로컬 도구 사용 로그에 기록할 이름을 지정합니다. | `operator`<ul><li><code>on-call</code> 같은 문자열. 기본값은 <code>local</code>입니다.</li></ul> |
+| `AWX_MCP_ACCESS_LOG_FILE` (optional) | 중앙 서버의 HTTP access log를 JSONL 파일에도 저장합니다. | `/var/log/awx-mcp/access.jsonl`<ul><li>쓰기 가능한 절대 경로 또는 <code>./access.jsonl</code> 같은 상대 경로.</li></ul> |
+| `AWX_MCP_SERVER_LOG_FILE` (optional) | 진단 로그를 파일에도 저장합니다. | `/var/log/awx-mcp/server.log`<ul><li>쓰기 가능한 절대 경로 또는 <code>./server.log</code> 같은 상대 경로.</li></ul> |
+| `AWX_MCP_SERVER_LOG_FORMAT` (optional) | 진단 로그 파일 형식을 지정합니다. | `json`<ul><li><code>plain</code> 기본 텍스트 형식.</li><li><code>json</code> 구조화된 로그 형식.</li></ul> |
+| `AWX_MCP_LOG_BACKUP_COUNT` (optional) | 일 단위로 순환한 로그 파일의 보관 개수를 지정합니다. | `7`<ul><li><code>7</code> 기본값.</li><li><code>0</code> 순환된 파일을 모두 보관합니다.</li><li><code>14</code> 같은 양의 정수는 보관할 파일 개수입니다.</li></ul> |
 
 ## TLS
 
