@@ -32,8 +32,8 @@ independently of the AWX API reference version (see [Versioning](#versioning)).
 ### CI and release
 - Consolidate lint and DCO jobs into CI, check documentation parity once per
   matrix and cancel superseded runs for the same pull request.
-- Publish the verified Python distributions to PyPI alongside the GitHub
-  Release assets, OCI image and MCP Registry entry.
+- Publish the verified Python distributions to PyPI. The OCI package was
+  removed and AWX MCP is not published to the MCP Registry.
 
 ## [1.1.0] - 2026-12-31
 
